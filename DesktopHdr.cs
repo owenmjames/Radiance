@@ -73,7 +73,7 @@ namespace Radiance
         private Renderer _alphaOwner, _checkedSurface;
         private MaterialPropertyBlock _oldSurface, _drawSurface;
         private int _checkedBody = int.MinValue;
-        private bool _isN31, _reportedAlpha;
+        private bool _isN31, _reportedAlpha, _reportedSurface;
         private static readonly int SurfaceAlpha = Shader.PropertyToID("_Alpha");
 
         private static readonly int RimFalloff = Shader.PropertyToID("_AtmosphereFalloff");
@@ -89,6 +89,7 @@ namespace Radiance
                 _checkedBody = _binding.ActiveIndex;
                 _isN31 = _binding.ActiveBodyName == "N31";
                 _reportedAlpha = false;
+                _reportedSurface = false;
             }
             // The game can retire the full globe long before gravity switches
             // to another body. Keep local terrain and sky at low altitudes.
@@ -139,6 +140,13 @@ namespace Radiance
             _alphaOwner = r;
             r.SetPropertyBlock(_drawSurface);
             Camera.onPostRender += RestoreAfterFar;
+            if (!_reportedSurface)
+            {
+                _reportedSurface = true;
+                Color tw = m.HasProperty(TwilightColor) ? (_oldSurface.HasColor(TwilightColor) ? _oldSurface.GetColor(TwilightColor) : m.GetColor(TwilightColor)) : Color.clear;
+                float rf = m.HasProperty(RimFalloff) ? (_oldSurface.HasFloat(RimFalloff) ? _oldSurface.GetFloat(RimFalloff) : m.GetFloat(RimFalloff)) : -1f;
+                Logger.LogInfo($"N31 surface diag: r={r.name} mat={m.name} shader={m.shader?.name} proxy={proxy} skyQueued={_skyQueued} unified={_unifiedFrame} suppressTwilight={suppressTwilight} oldTwilight={tw} oldRim={rf:F3} alt={_binding.Altitude:F0} m children={r.GetComponentsInChildren<MeshRenderer>(true).Length}");
+            }
             if (invalid && !_reportedAlpha)
             {
                 _reportedAlpha = true;

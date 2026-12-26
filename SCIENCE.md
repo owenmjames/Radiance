@@ -168,13 +168,23 @@ such.
     station).
   - **No self-shine on terrain:** `ShineRatio()` excludes the active body's own
     irradiance so N31 never lights its own surface.
-  - **Fake `_ColorTwilight` removal & orbital night-ambient continuity:**
-    `SolidPlanetGamma_III` adds `pow(1 - (N·L)², 80) * 0.1 * _ColorTwilight`
-    inside the `_LocalStarIntensity` product, creating an unphysical bright
-    orange band along the terminator of N31 (`(0.331, 0.206, 0)`) and even
-    airless Ashir. Zeroing `_ColorTwilight` via `MaterialPropertyBlock` on
-    unified N31 (`DesktopHdr.cs`) and airless Ashir (`Opposition.cs`) lets
-    Bruneton scattering own N31's twilight and keeps Ashir's terminator sharp.
+  - **Fake `_ColorTwilight` & unclamped Phong `_ColorSpecular` removal:**
+    Disassembly of `SolidPlanetGamma_III` (`resources.assets` path_id `383`)
+    revealed two unphysical glow terms painted directly onto N31's night side:
+    1. `pow(1 - (N·L)², 80) * 0.1 * _ColorTwilight` inside the
+       `_LocalStarIntensity` product (up to `~3×` over-white orange at
+       `N·L = -0.10`, and present even on airless Ashir). Zeroed on N31
+       (`DesktopHdr.cs` + `PlanetLighting.cs`) and Ashir (`Opposition.cs` +
+       `PlanetLighting.cs`).
+    2. **Unclamped Phong specular** (`pow(saturate(dot(reflect(-L, N), V)),
+       _SpecularPowerSurface)`) computed **without** checking `N·L > 0` and
+       applied twice (`r0` albedo and `r1` lighting). Looking from the night
+       side toward the horizon when the Sun is `10°–40°` below the limb,
+       `dot(reflect(-L, N), V) ≈ 1.0`, blasting `~[225, 192, 128]` yellow-orange
+       glare right onto the dark desert beneath dark night airglow (even at
+       `N31GlobeSpecular = 0.18`). Defaulting `N31GlobeSpecular = 0` for dry
+       desert N31 eliminates this glare completely (`[212, 172, 108] →
+       [25, 16, 10]` at `sunset + 24°`).
     Likewise, removing the `30–145 km` `local` cutoff from `Bloom.hlsl`'s night
     preservation term ensures `DistantNightSideScale`, terrain planetshine, and
     future night-side outpost lights are not multiplied straight to `0` above
