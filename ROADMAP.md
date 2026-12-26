@@ -7,6 +7,7 @@ Work through these milestones in order. The starting point is Radiance 0.45.4. P
 - [x] Verify the shared 1× exposure ceiling after restart (`MaxGain = 1`, `DarkSkyBoostStops = 0`, `gaincap=1`). Compared `gaincap 4` vs `gaincap 1` on the N31 night limb from orbit. Still double-check ship/terrain/stars together during normal flight.
 - [x] Add natural skyglow (airglow) to N31 and diagnose the dark red band along the night limb. The red band is Rayleigh + dust extinction reddening the bright Milky Way/starfield directly behind the limb (amplified sharply at the old `4×` cap). Added a 3-layer stratified night airglow shell in `Shaders/Bloom.hlsl` (~74 km amber Na/weak OH, ~84 km muted OI 557.7 nm green, ~90.5 km faint OI 630 nm rose) verified at 2 km, 160 km, 269 km, 760 km, sunset and noon. See [SCIENCE.md](SCIENCE.md#2-stratified-night-airglow-n31).
 - [x] Fix the crescent moon appearing as a bright full disk. Disassembled `SolidPlanetGamma` and `SolidPlanetGamma_III` and found `_LocalStarAmbientIntensity` is added before multiplying by `_LocalStarIntensity`; `PlanetLighting.Apply` was multiplying it by `scale`, squaring night-side exposure (8× white at `scale=1`, 127× at `scale=4`). Verified fixed on Ashir at 165°, 126°, and −150° (`scale=0.814`) and on Telios above noon N31.
+- [x] Remove the fake `_ColorTwilight` terminator stripe on unified N31 and airless Ashir, and drop the 145 km cutoff in `Bloom.hlsl` so N31's night-side ambient (and future outpost lights) stay consistently preserved all the way to orbit (`Bloom.hlsl` verified live via reload; `_ColorTwilight` zeroing built & installed, pending restart).
 
 ## Checkpoint · 0.49.2 · 26 December 2026
 
@@ -90,6 +91,17 @@ Replace the stock sun flare with a restrained lens effect that responds to how m
 - [ ] Document how to add another planet, generate its tables, validate the result and fall back safely if data is missing.
 
 **Done when** both planets look consistent from the surface through distant views, neither inherits the other’s atmosphere, and a future supported planet can be added through a profile and data without copying the renderer.
+
+## 7. Night-side outpost and base lights across all worlds
+
+Add subtle, location-accurate artificial lighting on the dark side of inhabited worlds using the game's actual outpost coordinates instead of invented city sprawl.
+
+- [ ] Extract exact outpost coordinates for every celestial body from the game's data (`CareerOutpostsCoordsData` / `OutpostBuildingsData` and `LocalCoords_for_ALL_outposts`, avoiding broken serialized `CelestialBodyProperties` typetree assumptions).
+- [ ] Generate a lightweight per-body night-lights overlay texture (or shader-driven emissive layer) from those real base coordinates, scaled appropriately to outpost size/role so individual pads, landing corridors, and settlements read as restrained pinpoints rather than Earth-scale megalopolises.
+- [ ] Wire the overlay across all worlds (N31, Ashir, Telios, and any other populated bodies in the system). Note `SolidPlanetGamma` / `SolidPlanetGamma_III` already expose an unused `_ColorCities` property (`(0.948, 0.952, 0.648, 1)` on most materials), which should be evaluated before building a separate overlay pass.
+- [ ] Attenuate lights cleanly by solar elevation (fade in past twilight), atmospheric view-path transmittance on worlds with air (preserving N31's night-side ambient continuity from Milestone 0.49.4 / `Bloom.hlsl`), and shared scene exposure without double-counting or blooming into giant blobs.
+
+**Done when** real in-game bases glow faintly on the night sides of N31, Ashir, Telios, and other populated bodies at matching coordinates from orbit down to approach, fade naturally at dawn, and never clip or wash out the starfield or horizon airglow.
 
 ## Verification for each milestone
 

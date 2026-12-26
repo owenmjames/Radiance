@@ -73,11 +73,16 @@ namespace Radiance
                     oldQueue=mat.renderQueue;
                     mat.renderQueue=2445;
                 }
-                if(!mat.HasProperty(GlobeSpecular)) return;
+                bool hasSpec=mat.HasProperty(GlobeSpecular);
+                bool stripTwilight=lunar && mat.HasProperty(TwilightColor);
+                if(!hasSpec && !stripTwilight) return;
                 body.GetPropertyBlock(draw);
-                Color spec=saved.HasColor(GlobeSpecular)?saved.GetColor(GlobeSpecular):mat.GetColor(GlobeSpecular);
-                float scale=lunar ? 0 : .08f;
-                draw.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
+                if(hasSpec) {
+                    Color spec=saved.HasColor(GlobeSpecular)?saved.GetColor(GlobeSpecular):mat.GetColor(GlobeSpecular);
+                    float scale=lunar ? 0 : .08f;
+                    draw.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
+                }
+                if(stripTwilight) draw.SetColor(TwilightColor,Color.black);
                 owner=body;
                 body.SetPropertyBlock(draw);
             }

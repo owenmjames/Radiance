@@ -78,6 +78,7 @@ namespace Radiance
 
         private static readonly int RimFalloff = Shader.PropertyToID("_AtmosphereFalloff");
         private static readonly int GlobeSpecular = Shader.PropertyToID("_ColorSpecular");
+        private static readonly int TwilightColor = Shader.PropertyToID("_ColorTwilight");
         private bool Drawable(Renderer r) => r && r.enabled && r.gameObject.activeInHierarchy &&
             !r.forceRenderingOff && (_far.cullingMask & (1 << r.gameObject.layer)) != 0;
         private void PrepareSurface()
@@ -116,7 +117,8 @@ namespace Radiance
             if (proxy && !_skyQueued) return;
             bool suppressRim = _skyQueued && m.HasProperty(RimFalloff);
             bool dryGlobe = _skyQueued && _unifiedFrame && GlobeGlint < 1f && m.HasProperty(GlobeSpecular);
-            if (!invalid && !suppressRim && !dryGlobe) return;
+            bool suppressTwilight = _skyQueued && _unifiedFrame && m.HasProperty(TwilightColor);
+            if (!invalid && !suppressRim && !dryGlobe && !suppressTwilight) return;
             r.GetPropertyBlock(_drawSurface);
             if (dryGlobe) {
                 // Scale only the direct highlight, leaving albedo and clouds intact.
@@ -124,6 +126,7 @@ namespace Radiance
                     : m.GetColor(GlobeSpecular);
                 _drawSurface.SetColor(GlobeSpecular,new Color(spec.r*GlobeGlint,spec.g*GlobeGlint,spec.b*GlobeGlint,spec.a));
             }
+            if (suppressTwilight) _drawSurface.SetColor(TwilightColor, Color.black);
             if (invalid) _drawSurface.SetFloat(SurfaceAlpha, opacity);
             if (suppressRim)
             {

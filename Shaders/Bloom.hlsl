@@ -315,12 +315,10 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 float3 factor=lerp(lighting,sqrt(max(0,lighting))*1.14,visible);
                 // Night terrain in Far already contains the game's ambient
                 // and planetshine, just like Mid. Solar extinction must not
-                // multiply those terms away. Retain view-path attenuation.
-                // Match the existing 30-145 km local night lighting fade.
+                // multiply those terms away all the way to orbit. Retain
+                // view-path attenuation.
                 float night=1-smoothstep(-.14,0,dot(hit,sun.xyz)/R);
-                float local=1-smoothstep(30,145,altitude);
-                float ambient=hasDepth ? night*local : 0;
-                surface*=lerp(factor,1,ambient);
+                surface*=lerp(factor,1,night);
             }
         }
         float dustT=exp(-dustTau);
