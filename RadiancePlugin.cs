@@ -1611,8 +1611,14 @@ namespace Radiance
                              * Probe.Scale(Probe.Channel.Planetshine);
             if (response <= 0f) return 0f;
 
+            // Never reflect the active body's light onto its own surface.
+            float total = _model.TotalPlanetshine;
+            int active = _binding.ActiveIndex;
+            for (int i = 0; i < _model.Reports.Count; i++)
+                if (_model.Reports[i].Index == active) { total -= _model.Reports[i].Irradiance; break; }
+
             float star = Mathf.Max(1e-4f, _starIrradianceNow);
-            return Mathf.Clamp(_model.TotalPlanetshine / star, 0f, 1f) * response;
+            return Mathf.Clamp(Mathf.Max(0f, total) / star, 0f, 1f) * response;
         }
 
         // 0 at the surface (stock night side, terrain stays readable), 1 well

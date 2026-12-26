@@ -18,6 +18,7 @@ namespace Radiance
         private FieldInfo _fL1, _fL2, _fL3, _fColorProp;
         private UnityEngine.Object _controller;
         private float _nextFind;
+        private static readonly int TintFallbackId = Shader.PropertyToID("_TintColor");
         private int _tintId;
         private bool _resolved, _failed;
 
@@ -68,11 +69,11 @@ namespace Radiance
                     if (!string.IsNullOrEmpty(prop))
                     {
                         _tintId = Shader.PropertyToID(prop);
-                        _log.LogInfo($"N31 cloud lighting bound to '{_type.Name}' ({prop}).");
+                        _log.LogInfo($"N31 cloud lighting bound to '{_type.Name}' ({prop}, fallback _TintColor).");
                     }
                 }
             }
-            if (!_controller || _tintId == 0) return;
+            if (!_controller) return;
 
             // Smooth twilight-to-night factor: 1 in daylight, 0 in deep night.
             float day = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.10f, 0.20f, mu));
@@ -93,15 +94,18 @@ namespace Radiance
                 GameObject go = objs[i];
                 if (!go || !go.activeInHierarchy) continue;
                 var r = go.GetComponent<MeshRenderer>();
-                if (!r || !r.enabled || !r.sharedMaterial || !r.sharedMaterial.HasProperty(_tintId))
-                    continue;
+                if (!r || !r.enabled || !r.sharedMaterial) continue;
+
+                var mat = r.sharedMaterial;
+                int id = _tintId != 0 && mat.HasProperty(_tintId) ? _tintId
+                    : mat.HasProperty(TintFallbackId) ? TintFallbackId : 0;
+                if (id == 0) continue;
 
                 var before = _pool.Count > 0 ? _pool.Pop() : new MaterialPropertyBlock();
                 r.GetPropertyBlock(before);
                 r.GetPropertyBlock(_draw);
-                Color c = before.HasColor(_tintId) ? before.GetColor(_tintId)
-                    : r.sharedMaterial.GetColor(_tintId);
-                _draw.SetColor(_tintId, new Color(c.r * scale.r, c.g * scale.g, c.b * scale.b, c.a));
+                Color c = before.HasColor(id) ? before.GetColor(id) : mat.GetColor(id);
+                _draw.SetColor(id, new Color(c.r * scale.r, c.g * scale.g, c.b * scale.b, c.a));
                 r.SetPropertyBlock(_draw);
                 _saved.Add(new Saved { Renderer = r, Before = before });
             }
