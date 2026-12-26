@@ -1,0 +1,120 @@
+# Radiance 0.49.2 desktop testing
+
+See the [Radiance roadmap](ROADMAP.md) for the next milestones and their verification criteria.
+
+Run `./live.py` from `~/TeliosAtmoFix/Radiance`. The plugin is active when Flight of Nova is running. Wait until `./live.py status` shows `armed=True air=True unified=True` after startup. Leave the game rendering. Run `./live.py reset` to clear client overrides, reload the embedded shader and restore configured mode. Left Shift+F10 toggles the manual exposure hold. Both reset and hold 0 clear manual and client holds. Diagnostic views still freeze gain until view 0 or reset.
+
+## Quick comparisons
+
+```bash
+./live.py compare
+./live.py sweep
+./live.py sweep 10 12 22.5 25 100 120
+./live.py perf 300
+```
+
+Compare captures the held composite, no-π composite, game input, transmittance, direct and sky factors, transmitted scene and in-scattering. It locks camera rotation if no pose is active. The scene continues to move. For a fixed horizon use an altitude pose before compare. Sweep aims at the horizon from 1, 6, 12, 25, 100, 180 and 760 km by default. Both restore the previous diagnostic view and release any camera override they created. If interrupted, use reset.
+
+Each capture prints an absolute PNG path. A matching text file records the frame, active body, flight altitude, camera override, gain, mode and shader status. The screenshots include the HUD and final grade. Frame timings are Unity unscaled frame intervals, including frame caps and CPU work. Measure separately from capture and compilation.
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| `status`, `capture`, `perf 120` | Inspect state, capture a full frame or sample 10–600 frames |
+| `hold 1`, `hold 0` | Hold or release auto exposure |
+| `ev -1`, `scatter 0.6` | Set pre-exposure offset in stops (−5 to 5) or scattering multiplier (0 to 8) |
+| `view 0` through `view 8` | Normal rendering or a [diagnostic view](Bruneton/README.md) |
+| `mode unified`, `mode baseline`, `mode stock` | Select the atmosphere implementation |
+| `camera lock`, `camera off` | Hold world rotation or release the pose |
+| `camera 10 90 0` | Set Unity world Euler pitch, yaw and roll in degrees |
+| `altitude 180 90 -13.5` | Place render cameras above local N31 at height in km, bearing from projected world up and elevation above horizontal in degrees |
+| `reload`, `revert` | Compile and replace unifiedPS or restore embedded bytecode |
+| `glint 0.18` | Scale the N31 globe specular color in unified mode. Zero removes the highlight and one restores the original strength. |
+| `reset` | Clear live session overrides |
+
+The camera moves only during rendering. It follows the radial direction of the active camera. Flight physics, saves, game time, planetary selection, terrain streaming and the choice of orbital globe versus local terrain remain under game control. Near the surface from the menu the orbital texture will look blurry. For real terrain and interplanetary tests use the corresponding flight location. From Telios the client can inspect a visible N31 disk.
+
+## Shader iteration
+
+Edit Shaders/Bloom.hlsl, run `./live.py reload`, inspect with `./live.py capture`, then `./live.py revert`. The client runs Shaders/compile.exe in a temporary folder with Wine. Set WINEPREFIX to override its compiler prefix. Rebuild the compiler with `bash Shaders/build.sh compiler` if needed. The running game needs an active N31 renderer to swap programs. Rejected shaders leave the previous program in place. Only the unified pixel shader changes. Keep its binary bindings and vertex interface compatible. Native code, table layout, other entry points and managed code still need an ordinary build and restart.
+
+## Local access
+
+The plugin polls BepInEx/RadianceLive every 150 ms on desktop. There is no network listener. The client serializes requests with a file lock. A session ID and ten-second command expiry reject stale requests. The directory is trusted local input, including GPU bytecode, so keep it private to the game user. There is no shell execution or general input injection in the plugin. Captures remain in that directory until removed. Plugin controls are session-only.
+
+## Planet survey
+
+Run `./live.py survey` with no camera override and unified N31 visible for four fixed-gain captures from daylight through the terminator to a distant disk. It respects an existing exposure hold. Otherwise it targets a daylight render scale of 0.0065 within the live EV range and restores exposure, view, camera and visibility on exit. For individual angles try
+
+```bash
+./live.py bodies
+./live.py view 8
+./live.py clean 1
+./live.py goto N31 0 sunset 185 90 -14
+./live.py mark dusk
+./live.py move 0 5000 0
+./live.py turn 5 30 0
+./live.py where
+./live.py capture
+./live.py recall dusk
+./live.py camera off
+./live.py clean 0
+./live.py view 0
+```
+
+Use a visible body name or `here`, latitude, longitude, altitude above the reference sphere in km, heading clockwise from north, elevation above the horizon and optional roll. Angles are degrees. Longitude accepts noon, midnight, sunrise or sunset. Move uses camera right, up and forward in metres. Turn applies local pitch down, yaw right and roll. Bookmarks last for the session. Clean hides screen canvases and player renderers. World-space overlays can remain. Use Left Ctrl+F10 for emergency release of overrides including exposure hold.
+
+## Experimental vessel positioning
+
+Only use this in undocked free flight outside menus at normal time. These commands move the actual vessel and can affect the running flight. Use `flight` to check state. To test a circular orbit while paused, run these in order and check each response.
+
+```bash
+./live.py pause 1
+./live.py ship N31 0 noon 185 90 orbit
+./live.py flight
+./live.py return
+./live.py flight
+./live.py pause 0
+```
+
+Use the same body, latitude, longitude, km and heading as goto. The final argument is orbit or rest. Rest pauses at zero relative velocity and the vessel will fall on resume. Allow clearance for terrain and check the destination before resuming. Return swaps position and velocity with the previous point on this vessel. It cannot undo collisions, time or mission changes. Reset releases pause without returning the vessel.
+
+## Opposition testing
+
+Use `./live.py phase ASH 0 15` for full Ashir at 15 radii from its center or `./live.py phase TOS 90 15` for half Telios. The render camera moves without changing the vessel. Use `./live.py camera off` to return. The angle is measured at the body center between the camera and star. Check `ash` and `tos` in status for phase degrees, apparent angular radius in degrees and nominal linear-light gain, separated by slashes. Negative angles in status indicate unavailable geometry.
+
+Use `./live.py regolith 0` for stock moon shading and `./live.py regolith 1` for the new shading. Use `./live.py surge 0` to disable only opposition brightening or `./live.py surge 1` to restore it. Intermediate strengths are allowed. The stock atmosphere switch is independent.
+
+Run `./live.py phases 15` or `./live.py phases 80` at the N31 main menu with stable daylight exposure. This pauses simulation, hides the HUD and runs 32 fixed-gain captures. Each off/on pair uses the same pose. Camera, gain, surge and pause overrides are released or restored on exit. Check for eclipses and intervening objects before measuring.
+
+The 0.48.0 shader uses the same body-relative camera rays for full-scale and proxy globes. It reduces stock specular reflections, then applies a bounded Lommel–Seeliger correction and two opposition lobes per visible surface pixel. The gain reported in status is a disk-average estimate for comparison with 0.46.0. The shader calculates the actual angle per pixel. On an active Ashir or Telios flight, the renderer replays the PlanetForge batches into a separate depth target. It compares that depth with the camera depth to identify ground pixels before transparency. A matching pixel receives one correction even when the solid globe overlaps. The directional response peaks opposite the Sun. Existing shadows remain in the input image and low-intensity pixels fade out of the correction. The shader cannot distinguish all cast shadows from dark albedo. Ashir uses 0.62 times the original linear diffuse level. Telios retains its base level. N31 is excluded.
+
+The cockpit plugin supplies separate left and right eye targets. Each eye uses its own camera frustum. Measure frame time on the headset before judging comfort. Terrain depth replay adds work on both Far and Mid. Test the two camera ranges around 1.5 km, the terrain and globe overlap, stereo consistency and ground shadows. `./live.py regolith 0` bypasses the moon render passes for comparison on desktop. Restore with `./live.py regolith 1`.
+
+## N31 lighting comparison (0.49.1)
+
+On desktop, check for `skyprobe=True` in `./live.py status`. Use a local unified N31 flight with a shaded hull visible. Run `./live.py lighting` for four paused captures at the same exposure, in this order.
+
+| Sky fill | Planetshine | View |
+|---|---|---|
+| Off | Off | Other scene lighting only |
+| On | Off | Isolate the effect of adding sky fill |
+| On | On | Combined lighting |
+| Off | On | Isolate the effect of adding planetshine |
+
+The client keeps the ship visible and restores both switches, pause and exposure hold on exit. The individual commands are `./live.py skyfill 0` and `./live.py shine 0`. Use 1 to re-enable each. These temporary switches leave the saved configuration alone. Check `shineActive` for suppression by settings or diagnostics. The sky switch affects the unified local ambient probe. It leaves the visible sky and filtered sunlight intact. Above the atmosphere, expect no change from toggling sky fill.
+
+The Legacy terrain safeguard still applies outside local unified N31. A distant N31 seen from a moon cannot supply the local sky probe. Check noon, sunset, night, ascent, cockpit and external views separately.
+
+## N31 daylight exposure (0.49.2)
+
+The default `skystrength 0.35` scales the atmospheric contribution to the ambient probe. The separate `skyfill` switch still turns this contribution off and on. `daymeter 1` limits how much unusually bright highlights can raise the meter reading relative to the scene's 70th–90th percentile luminance band. It fades out between 12 and 45 model km and at low sun. The `daylight` field reports the applied meter weight on the sampled frame. A zero value in orbit is expected.
+
+For the previous behavior use `./live.py skystrength 1` and `./live.py daymeter 0`. Restore both defaults with `./live.py skystrength 0.35` and `./live.py daymeter 1`. The commands are session-only. Compare fill strength at held exposure, then release the hold for meter tests. Exposure adaptation requires unpaused time. Allow for slow recovery after turning away from a bright surface. Keep F1/F2 bias fixed during comparisons.
+
+The unified pixel shader also rolls off the brightest opaque Mid-camera surfaces before bloom. It scales RGB together above a peak of 0.62, using the same Sun and altitude fades as the default daylight meter. It runs independently of the meter switch. The controls above reproduce the former fill and metering only.
+
+## Scene exposure in 0.49.4
+
+MaxGain defaults to 1 for the entire scene. DarkSkyBoostStops defaults to zero so the starfield follows the shared exposure. The v15 migration updates the previous defaults of 4 and 2.5 on first launch. HDR highlights may still clip. Use `./live.py gaincap 4` and `./live.py gaincap 1` for a temporary comparison with exposure unlocked. Status reports `gaincap` and the applied `scale`.

@@ -1,0 +1,155 @@
+# Radiance Scientific Basis & Physical Assumptions
+
+Radiance aims to replace ad-hoc, uncoupled game lighting terms with a single,
+radiometrically consistent model where every visual effect follows a stated
+physical mechanism—and where artistic approximations are explicitly labeled as
+such.
+
+## Guiding Principles
+
+1. **One light budget, linear compositing.** Combine direct sunlight,
+   atmospheric transmittance, in-scattering, emission (airglow), and reflected
+   body light in linear radiance space before applying a single exposure gain
+   and highlight shoulder. Never multiply transmittance by exposure.
+2. **Never square exposure or double-count light.** Every quantity has one
+   dimensionless or radiometric meaning relative to direct sunlight. For
+   example, `SolidPlanetGamma` / `SolidPlanetGamma_III` multiply the entire sum
+   `(NdotL + _LocalStarAmbientIntensity)` by `_LocalStarIntensity`, so
+   `_LocalStarAmbientIntensity` must stay a dimensionless ratio relative to
+   direct starlight rather than carrying the exposure scale a second time.
+3. **Preserve real physics over color-keyed hacks.** Darkening, tinting, or
+   brightening should follow path length, optical depth, solar elevation, phase
+   angle, or gas chemistry—not screen-color heuristics.
+4. **Separate physical models from artistic fits.** Whenever a parameter is
+   tuned for game feel or LDR compatibility (e.g., `TauDark`, mineral dust
+   extinction, or N31's desert chroma adjustment), document it as an
+   approximation so future work can refine or replace it cleanly.
+
+---
+
+## 1. Atmospheric Scattering & Transmittance (N31)
+
+- **Reference body:** N31 (`NVA-31`) is an Earth-scale desert world (~12,700 km
+  diameter) whose Flight of Nova atmospheric density profile is modeled on
+  Earth (breathable N₂/O₂ analog, ~78% N₂ / ~21% O₂, ~1% Ar/trace gases).
+- **Model:** Precomputed Eric Bruneton (2017) atmospheric scattering tables
+  (`Bruneton/N31.bin` and `Bruneton/N31Sky.bin`) computed through scattering
+  order 4 at three reference wavelengths (680, 550, 440 nm):
+  - Model radius `R = 6360 km`, top of atmosphere `T = 6460 km` (100 km shell),
+    scaled uniformly to the rendered planet radius.
+  - Rayleigh scale height `8.0 km`, Mie aerosol scale height `1.2 km` with
+    Henyey–Greenstein asymmetry `g = 0.8`.
+  - Ozone absorption profile (300 DU, centered at 25 km, 15 km half-width).
+  - Solar spectrum normalized at 550 nm; Lambertian ground albedo `0.24`.
+- **Mineral dust column:** Transmittance alpha stores dimensionless vertical
+  and slant dust optical depth (`0.011 / km` at surface, `3.5 km` scale height,
+  vertical τ = `0.0385`), allowing exact finite-segment subtraction without
+  division underflow on grazing rays. Extinction uses Beer–Lambert
+  `exp(-dustTau)`. *Approximation:* dust is not coupled into the
+  multiple-scattering solve; its warm tint redistributes existing scattered
+  light weighted by the dust fraction of total optical depth.
+- **Reddening along the night limb:** On deep-night orbital views, Rayleigh +
+  dust extinction removes blue and green far faster than red (`λ⁻⁴`), turning
+  bright stars and the Milky Way directly behind the limb dark red. Keeping the
+  shared scene exposure ceiling at `1×` (`MaxGain = 1`, `DarkSkyBoostStops = 0`)
+  prevents artificial starfield amplification from turning this physical
+  extinction into an exaggerated red band.
+
+## 2. Stratified Night Airglow (N31)
+
+- **Physical origin:** Faint upper-atmospheric chemiluminescence driven by
+  daytime solar photodissociation and nighttime recombination. Seen along an
+  orbital grazing sightline, the long chord through a thin emitting shell gives
+  strong limb brightening (van Rhijn enhancement: ~40–55× brighter at tangent
+  than at ground zenith).
+- **Composition justification (Earth-analog N₂/O₂ desert world):**
+  Because N31 has an O₂/N₂ atmosphere orbiting a warm star (`NOREN_STAR`,
+  `_LocalStarColor ≈ (1.0, 0.83, 0.65)`), its visible nightglow is stratified
+  by species altitude rather than a single uniform green band:
+  1. **Lower amber-gold band (~74 km, σ = 4.2 km):** Meteoric sodium D-lines
+     (`Na`, 589 nm) plus weakened hydroxyl (`OH`) Meinel bands. OH emission is
+     kept subdued relative to Earth because a dry desert world supplies less
+     mesospheric water vapor / atomic hydrogen for `H + O₃ → OH* + O₂`.
+  2. **Middle sage/yellow-green band (~84 km, σ = 3.8 km):** Atomic oxygen
+     `OI` 557.7 nm green line from three-body oxygen recombination. This is the
+     dominant visible emission in orbit, kept muted rather than neon.
+  3. **Upper faint rose/crimson veil (~90.5 km, σ = 4.8 km):** Compacted
+     representation of the higher-altitude `OI` 630.0 nm red line (which on
+     Earth peaks near 200–300 km in the F-region, brought inside N31's 100 km
+     model shell so it fades cleanly to zero before `T = 6460 km`).
+- **Implementation (`nightAirglow` in `Shaders/Bloom.hlsl`):**
+  - Closed-form logistic-CDF shell integral with smooth tangent secant cap
+    (matches a 32-tap radial reference to within ~1–4% at ground zenith, low
+    elevation, and orbital tangent, with zero loops or branches).
+  - Evaluated only on `!mid` night pixels using solar zenith angle at the
+    shell closest point (`1 - smoothstep(-0.16, 0.04, mu)`), so daytime and
+    twilight limbs remain untouched.
+  - Attenuated by path transmittance `tr` when viewed from below the emitting
+    layer (`r < 6428 km`), keeping ground-to-orbit transitions continuous.
+  - Ground zenith radiance stays below `1/255` at `gain = 1`, preserving star
+    visibility from the surface.
+- *Approximation:* peak heights are compressed into the 68–100 km optical shell,
+  and species relative weights (`0.42 / 0.72 / 0.20`, overall `5.5e-8`) are
+  visually calibrated at `gain = 1` (`StarIntensity = 200`).
+
+## 3. Regolith Opposition Surge (Ashir & Telios)
+
+- **Physical origin:** Fine particulate regolith brightens sharply toward zero
+  phase angle through two distinct mechanisms:
+  1. **Shadow hiding (broad lobe, ~4–5° HWHM):** At small phase angles,
+     observers see into the sunlit sides of grain cavities, hiding cast
+     micro-shadows.
+  2. **Coherent backscatter (narrow peak, ~0.65–1.1° HWHM):** Constructive
+     interference between time-reversed multiple-scattering paths in fine
+     porous grains.
+- **Analogue profiles (`Opposition.cs` / `regolith()` in `Shaders/Bloom.hlsl`):**
+  - **Ashir (airless Moon analogue):** Stronger shadow hiding (`0.36`, 4.0°) and
+    coherent backscatter (`0.33`, 0.65°), stronger Lommel–Seeliger center-to-limb
+    flattening (`0.65`), zero stock specular spot, `0.62×` linear diffuse
+    reflectance scale.
+  - **Telios (thin-atmosphere Mars analogue):** Softer opposition lobes (`0.17`,
+    5.0° and `0.08`, 1.1°), gentler Lommel–Seeliger factor (`0.35`), retains
+    `8%` of stock specular color pending dedicated thin-atmosphere Bruneton
+    profile.
+  - Applied per pixel on sunlit surfaces only (`mu0 > 0`) with a smooth phase
+    taper (`15°–30°`), leaving shadowed hemispheres untouched.
+
+## 4. Shared Scene Exposure & Highlight Handling
+
+- **Pre-exposure:** The scene shares one exposure gain (`_renderScale`) applied
+  upstream of the grading LUT so HDR highlights survive atmospheric
+  attenuation and bloom before tone mapping.
+- **1× ceiling (`MaxGain = 1`, `DarkSkyBoostStops = 0`):** Because Flight of
+  Nova's authored assets are LDR and exposed for daylight, boosting gain above
+  `1×` amplifies quantization, lifts night skybox/cloud artifacts, and
+  exaggerates reddened-starfield bands. Stars share the same exposure ceiling as
+  planets, terrain, and spacecraft.
+- **Daylight metering:** Caps the influence of small specular/hull highlights
+  relative to the 70th–90th percentile surround band (`AdaptiveMeter.cs`),
+  fading out above 12–45 model km and at low sun.
+
+## 5. Planetshine & Atmospheric Ambient
+
+- **Distant body night sides (`PlanetLighting.cs`):** In
+  `ProceduralPlanets/SolidPlanetGamma` and `SolidPlanetGamma_III`,
+  `_LocalStarAmbientIntensity` is added inside the `_LocalStarIntensity`
+  product. Keeping it as a dimensionless ratio (`baseline * fraction +
+  shineRatio`) prevents quadratic exposure growth on dark hemispheres (fixing
+  crescent moons rendering as bright full disks at high night exposure).
+- **Planetshine (`SceneModel.cs`):** Integrates reflected starlight across
+  each visible body's sunlit cap and projects it into SH L2 (`ambientProbe`).
+  Atmospheric sky fill on unified local N31 comes from `N31Sky.bin` irradiance
+  independently of planetshine so each component can be isolated and verified.
+
+## 6. Key References
+
+- Eric Bruneton (2017), *Precomputed Atmospheric Scattering* —
+  https://ebruneton.github.io/precomputed_atmospheric_scattering/
+- Hapke, *Theory of Reflectance and Emittance Spectroscopy* / lunar photometry
+  (NTRS 19990098019, Icarus 1998) and Mars photometry (NTRS 19920019768, Icarus
+  2007) — see [ROADMAP.md](ROADMAP.md).
+- Saharan mineral dust vertical profiles —
+  https://acp.copernicus.org/articles/24/12161/2024/acp-24-12161-2024.html
+- Earth nightglow layer stratification: Na D-lines (589 nm, ~90 km), OH
+  Meinel bands (~85–87 km), OI green (557.7 nm, ~96 km), OI red (630 nm,
+  ~200–300 km).

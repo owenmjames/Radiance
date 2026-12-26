@@ -1,0 +1,14 @@
+# Build outputs & local caches
+bin/
+obj/
+__pycache__/
+*.pyc
+*.o
+*.tmp
+*.reply
+*.dxbc
+
+# Ephemeral test/research artifacts
+research/atmosphere/test-*/
+Shaders/motion.bin
+Shaders/kawase/

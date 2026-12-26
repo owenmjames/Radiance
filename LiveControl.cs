@@ -1,0 +1,214 @@
+using System;
+using System.Collections;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using BepInEx;
+using UnityEngine;
+
+namespace Radiance
+{
+    public partial class RadiancePlugin
+    {
+        [DllImport("RadianceBloom")] private static extern int OrbitReload(IntPtr state,byte[] code,int bytes);
+        private string _liveDir, _session, _pending;
+        private float _pollAt, _liveEV, _liveHeight=-1, _bearing, _pitch;
+        private float? _liveScatter, _liveGlint;
+        private float GlobeGlint => Mathf.Clamp01(_liveGlint ?? _globeGlint.Value);
+        private byte[] _liveProgram;
+        private bool _liveHold, _locked, _posed;
+        private Quaternion _lockedRotation;
+        private readonly Vector3[] _positions=new Vector3[3];
+        private readonly Quaternion[] _rotations=new Quaternion[3];
+        private int _poseBody, _poseFrame=-1;
+        private float AirScale => _liveScatter ?? _airGain.Value;
+        private Camera StackCamera(int i) => i==0 ? _far : i==1 ? _mid : _near;
+
+        private void SetLiveCamera(Vector3 origin,Quaternion rotation)
+        {
+            if (_posed) return;
+            _oldFarClip=_far.farClipPlane;
+            if(_survey.HasValue) _far.farClipPlane=Mathf.Max(_oldFarClip,_survey.Value.offset.magnitude*1.5f);
+            Vector3 delta=origin-_far.transform.position;
+            Quaternion turn=rotation*Quaternion.Inverse(_far.transform.rotation);
+            for(int i=0;i<3;i++) {
+                var t=StackCamera(i).transform;
+                _positions[i]=t.position;
+                _rotations[i]=t.rotation;
+                t.SetPositionAndRotation(t.position+delta,turn*t.rotation);
+            }
+            _posed=true;
+            _poseFrame=Time.frameCount;
+            Camera.onPostRender+=LiveRendered;
+        }
+        private void LiveRendered(Camera c) { if(c==_near) RestoreLiveCamera(); }
+        private void RestoreLiveCamera()
+        {
+            if(!_posed) return;
+            Camera.onPostRender-=LiveRendered;
+            for(int i=0;i<3;i++) {
+                var c=StackCamera(i);
+                if(c) c.transform.SetPositionAndRotation(_positions[i],_rotations[i]);
+            }
+            if(_far) _far.farClipPlane=_oldFarClip;
+            _posed=false;
+        }
+        // Reposition only the rendering cameras, leaving the vessel and save alone.
+        private void LiveAltitude(Vector3 center)
+        {
+            if(_liveHeight<0 || !_isN31 || _poseBody!=_checkedBody) return;
+            Vector3 up=(_far.transform.position-center).normalized;
+            Vector3 north=Vector3.ProjectOnPlane(Vector3.up,up);
+            if(north.sqrMagnitude<1e-5f) north=Vector3.ProjectOnPlane(Vector3.forward,up);
+            var look=Quaternion.LookRotation(north,up)*Quaternion.Euler(-_pitch,_bearing,0);
+            _lastAltitude=new Viewpoint{body=_checkedBody,offset=up*(_airRadius+_liveHeight*1000),rotation=look};
+            SetLiveCamera(center+up*(_airRadius+_liveHeight*1000),look);
+        }
+        private void LoadProgram(byte[] data)
+        {
+            if(_orbitState==IntPtr.Zero) throw new InvalidOperationException("N31 renderer inactive");
+            int hr=OrbitReload(_orbitState,data,data?.Length ?? 0);
+            if(hr<0) throw new InvalidDataException($"Shader rejected 0x{hr:X8}");
+            _liveProgram=data;
+        }
+        private const float DefaultSkyStrength=.35f;
+        private float? _liveGainCap;
+        private float _skyStrength=DefaultSkyStrength, _dayMeter=1f;
+        private bool _liveSkyFill=true, _liveShine=true;
+        private int _skyProbeFrame=-2;
+        private void ResetLive()
+        {
+            _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
+            _liveSkyFill=_liveShine=true;
+            EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=null; _surgeStrength=1; _regolith=true;
+            _airView=0; _compareAir=_stockOverride=false;
+            if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
+            _liveProgram=null;
+        }
+        private static float Number(string s,float lo,float hi)
+        {
+            if(!float.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out float n) ||
+               !(n>=lo && n<=hi)) throw new ArgumentException("Number out of range");
+            return n;
+        }
+        private static void Publish(string path,string value)
+        {
+            File.WriteAllText(path+".tmp",value);
+            if(File.Exists(path)) File.Delete(path);
+            File.Move(path+".tmp",path);
+        }
+        private void Reply(string value)
+        {
+            string id=_pending;
+            _pending=null;
+            try { Publish(Path.Combine(_liveDir,id+".reply"),value); }
+            catch(Exception e) { Logger.LogWarning("Live reply failed "+e.Message); }
+        }
+        private void PollLive()
+        {
+            if(_pending!=null || Time.realtimeSinceStartup<_pollAt) return;
+            _pollAt=Time.realtimeSinceStartup+.15f;
+            try {
+                if(_session==null) {
+                    _liveDir=Path.Combine(Paths.BepInExRootPath,"RadianceLive");
+                    Directory.CreateDirectory(_liveDir);
+                    string token=System.Guid.NewGuid().ToString("N");
+                    Publish(Path.Combine(_liveDir,"session"),token);
+                    _session=token;
+                    Logger.LogInfo("Desktop controls ready in "+_liveDir);
+                }
+                string path=Path.Combine(_liveDir,"command");
+                if(!File.Exists(path)) return;
+                var file=new FileInfo(path);
+                if(file.Length>512 || Math.Abs((DateTime.UtcNow-file.LastWriteTimeUtc).TotalSeconds)>10) {
+                    File.Delete(path); return;
+                }
+                string[] a=File.ReadAllText(path).Trim().Split(' ');
+                File.Delete(path);
+                if(a.Length<3 || a[0]!=_session || !System.Guid.TryParseExact(a[1],"N",out var id)) return;
+                _pending=id.ToString("N");
+                if(!DesktopOnly()) throw new InvalidOperationException("Desktop only");
+                if(a[2]=="status") { Reply("OK "+LiveStatus()); return; }
+                if(a[2]=="reset") { ResetLive(); Reply("OK reset"); return; }
+                if(!_armed || !_enabled.Value) throw new InvalidOperationException("Renderer not armed");
+                string arg=a.Length>3 ? a[3] : "";
+                switch(a[2]) {
+                    case "capture": StartCoroutine(LiveCapture()); return;
+                    case "perf": StartCoroutine(LivePerf((int)Number(arg,10,600))); return;
+                    case "hold":
+                        _liveHold=Number(arg,0,1)>0;
+                        if(!_liveHold) _holdGain=false;
+                        break;
+                    case "ev": _liveEV=Number(arg,-5,5); break;
+                    case "gaincap": _liveGainCap=Number(arg,.01f,16); break;
+                    case "skystrength": _skyStrength=Number(arg,0,1); break;
+                    case "daymeter": _dayMeter=Number(arg,0,1); break;
+                    case "skyfill": _liveSkyFill=Number(arg,0,1)>.5f; break;
+                    case "shine": _liveShine=Number(arg,0,1)>.5f; break;
+                    case "surge": _surgeStrength=Number(arg,0,1); break;
+                    case "regolith": _regolith=Number(arg,0,1)>.5f; break;
+                    case "glint": _liveGlint=Number(arg,0,1); break;
+                    case "scatter": _liveScatter=Number(arg,0,8); break;
+                    case "view":
+                        if(!UnifiedAir || _stockOverride || _airFrame<Time.frameCount-1)
+                            throw new InvalidOperationException("Unified N31 not visible");
+                        _airView=(int)Number(arg,0,AirViews.Length-1); break;
+                    case "mode":
+                        if(arg!="stock" && arg!="unified" && arg!="baseline") throw new ArgumentException("Unknown mode");
+                        _airView=0; _stockOverride=arg=="stock";
+                        _compareAir=(arg=="unified")!=_physicalAir.Value; break;
+                    case "camera":
+                        if(arg=="off") { ReleaseView(); break; }
+                        if(!_far || _armedFrame<Time.frameCount-1) throw new InvalidOperationException("No desktop stack");
+                        _lockedRotation=arg=="lock" ? _far.transform.rotation :
+                            Quaternion.Euler(Number(arg,-90,90),Number(a[4],-360,360),Number(a[5],-360,360));
+                        _survey=null; _liveHeight=-1; _locked=true; _poseBody=_binding.ActiveIndex; break;
+                    case "altitude":
+                        if(!_isN31 || !_unifiedFrame || _airFrame<Time.frameCount-1)
+                            throw new InvalidOperationException("Requires local unified N31");
+                        var height=Number(arg,0,5000);
+                        var bearing=Number(a[4],-360,360);
+                        _pitch=Number(a[5],-90,90); _bearing=bearing;
+                        _survey=null; _liveHeight=height; _locked=false; _poseBody=_binding.ActiveIndex; break;
+                    case "reload":
+                        string shader=Path.Combine(_liveDir,_pending+".dxbc");
+                        if(new FileInfo(shader).Length>262144) throw new InvalidDataException("Oversized shader");
+                        LoadProgram(File.ReadAllBytes(shader)); break;
+                    case "revert": LoadProgram(null); break;
+                    default: Reply("OK "+SurveyCommand(a)); return;
+                }
+                Reply("OK "+a[2]);
+            } catch(Exception e) {
+                if(_pending!=null) Reply("ERROR "+e.Message);
+                else { _pollAt+=5; Logger.LogWarning("Live control "+e.Message); }
+            }
+        }
+        private string LiveStatus() => FormattableString.Invariant(
+            $"frame={Time.frameCount} armed={_armed} body={_binding?.ActiveBodyName} altitude_m={_binding?.Altitude:F0} air={_airFrame>=Time.frameCount-1} unified={_unifiedFrame && !_stockOverride} view={_airView} scale={_renderScale:G6} held={_liveHold || _holdGain || _airView!=0} manualHold={_holdGain} liveHold={_liveHold} ev={_liveEV} scatter={AirScale} gaincap={SceneCeiling:G4} skystrength={_skyStrength} daymeter={_dayMeter} daylight={_captureDaylight:F3} skyprobe={_skyProbeFrame>=Time.frameCount-1} skyfill={(_liveSkyFill?1:0)} shine={(_liveShine?1:0)} shineActive={ShineEnabled} regolith={_regolith} surge={_surgeStrength} ash={_ashirLight.phase:F3}/{_ashirLight.radius:F3}/{_ashirLight.gain:F4} tos={_teliosLight.phase:F3}/{_teliosLight.radius:F3}/{_teliosLight.gain:F4} glint={GlobeGlint} proxy={_proxyAir} custom={_liveProgram!=null} camera_km={_liveHeight} posed={_poseFrame>=Time.frameCount-1} survey=1 paused={_paused} clean={_clean} size={Screen.width}x{Screen.height}");
+        private IEnumerator LiveCapture()
+        {
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            Texture2D image=null;
+            var saved=RenderTexture.active;
+            try {
+                if(!DesktopOnly() || _armedFrame!=Time.frameCount) throw new InvalidOperationException("No desktop HDR frame");
+                if((_survey.HasValue || _locked || _liveHeight>=0) && _poseFrame!=Time.frameCount) throw new InvalidOperationException("Camera override unavailable");
+                RenderTexture.active=null;
+                image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                image.ReadPixels(new Rect(0,0,image.width,image.height),0,0,false);
+                File.WriteAllBytes(Path.Combine(_liveDir,_pending+".png"),image.EncodeToPNG());
+                Reply("OK "+LiveStatus());
+            } catch(Exception e) { Reply("ERROR "+e.Message); }
+            finally { RenderTexture.active=saved; if(image) Destroy(image); }
+        }
+        private IEnumerator LivePerf(int count)
+        {
+            var samples=new float[count];
+            for(int i=0;i<count;i++) { yield return null; samples[i]=Time.unscaledDeltaTime*1000; }
+            Array.Sort(samples);
+            float sum=0; foreach(float v in samples) sum+=v;
+            Reply(FormattableString.Invariant($"OK frames={count} mean_ms={sum/count:F3} median_ms={samples[count/2]:F3} p95_ms={samples[(count*95-1)/100]:F3}"));
+        }
+    }
+}

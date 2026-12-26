@@ -1,0 +1,93 @@
+# Radiance roadmap
+
+Work through these milestones in order. The starting point is Radiance 0.45.4. Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon occlusion throughout.
+
+## Resume here · 0.49.4 · 26 December 2026
+
+- [x] Verify the shared 1× exposure ceiling after restart (`MaxGain = 1`, `DarkSkyBoostStops = 0`, `gaincap=1`). Compared `gaincap 4` vs `gaincap 1` on the N31 night limb from orbit. Still double-check ship/terrain/stars together during normal flight.
+- [x] Add natural skyglow (airglow) to N31 and diagnose the dark red band along the night limb. The red band is Rayleigh + dust extinction reddening the bright Milky Way/starfield directly behind the limb (amplified sharply at the old `4×` cap). Added a 3-layer stratified night airglow shell in `Shaders/Bloom.hlsl` (~74 km amber Na/weak OH, ~84 km muted OI 557.7 nm green, ~90.5 km faint OI 630 nm rose) verified at 2 km, 160 km, 269 km, 760 km, sunset and noon. See [SCIENCE.md](SCIENCE.md#2-stratified-night-airglow-n31).
+- [x] Fix the crescent moon appearing as a bright full disk. Disassembled `SolidPlanetGamma` and `SolidPlanetGamma_III` and found `_LocalStarAmbientIntensity` is added before multiplying by `_LocalStarIntensity`; `PlanetLighting.Apply` was multiplying it by `scale`, squaring night-side exposure (8× white at `scale=1`, 127× at `scale=4`). Verified fixed on Ashir at 165°, 126°, and −150° (`scale=0.814`) and on Telios above noon N31.
+
+## Checkpoint · 0.49.2 · 26 December 2026
+
+- [x] Capture both moons at all seven target phases at 15 and 80 body radii in 0.47.0. Both sweeps recorded zero clipped pixels. Ashir’s diffuse level changed afterward.
+- [x] Check [Ashir’s revised brightness and terrain response](../live-results/ash048/README.md) in 0.48.0. The surge remained visually stable through touchdown in the 11-45-29 Ashir recording. Keep this look as the reference.
+- [ ] **Next flight** — ascend from Ashir through the terrain-to-globe change at fixed exposure. Watch for a sudden change in brightness or color, then repeat with auto exposure. Check Telios independently against the Mars reference before changing its profile.
+- [ ] Verify stereo alignment and comfort in a headset. Desktop comparisons and simulated eye projections cover only part of this check.
+
+## 1. Opposition surge on Ashir and Telios
+
+**0.48.0 reference.** [Ashir at three distances](../live-results/ash048/views.jpg) and [off/on at three radii](../live-results/ash048/opposition.jpg). At 1° phase and 80 radii the new Ashir disk measures 61% of N31’s average displayed linear luminance at fixed gain. This is a visual target. The surface path shares the angular response and diffuse scale. Synthetic D3D11 tests cover terrain and globe agreement, depth rejection, shadow preservation and asymmetric eye projections. Headset comfort still needs hardware verification.
+
+**0.47.0 baseline.** [Stock and per-pixel shading](../live-results/regolith/comparison.png) and [test controls](LIVE.md#opposition-testing). Ashir’s specular spot is removed. Telios retains 8% of the stock specular color. Both globe paths share the same per-pixel surface response. Fixed-exposure sweeps at [15 radii](../live-results/regolith/measured-15.csv) and [80 radii](../live-results/regolith/measured-80.csv) measure the surge relative to the new diffuse shading. Remaining work includes comparison with [lunar phase observations](https://ntrs.nasa.gov/citations/19990098019) and [Mars photometry](https://www.sciencedirect.com/science/article/pii/S0019103507003156), and full-scale mesh handoff checks.
+
+**Highest priority.** Make each sunlit disk brighten naturally as the Sun and camera align when viewed from the surface. Treat fine regolith as a working assumption for both moons. Use the analogues to guide brightness and shading while retaining each body's own colors.
+
+- [ ] **Ashir — Moon analogue.** Compare lunar disk shading across phases. Model the broad brightening from hidden grain shadows and the narrower peak from coherent backscatter. Keep Ashir airless. See [lunar soil measurements](https://www.sciencedirect.com/science/article/pii/S0019103598959073).
+- [ ] **Telios — Mars analogue.** Fit a separate surface response beneath the thin atmosphere. Test how dust changes the visible disk. Use [Martian infrared photometry](https://ntrs.nasa.gov/citations/19920019768) to guide sensitivity to grain size and porosity. Use visible-light references to set the final strength and width.
+- [ ] **N31 — evaluate separately.** Keep the current look by default. Compare dusty sand and exposed rock under N31’s atmosphere before deciding whether a surge is visible enough to warrant a separate profile.
+- [ ] Verify the measured center-to-limb response across full-scale and distant meshes. Keep the surge confined to reflected sunlight, independent of specular glint, sky glow and lens flare.
+
+**Done when** fixed-exposure captures at 0°, 1°, 2°, 5°, 10°, 30° and 90° phase show a smooth rise toward opposition on both moons. Compare whole-disk brightness and surface detail against each analogue. Check for clipping, false highlights, brightening in shadow and jumps during mesh transitions.
+
+## 2. Atmospheric ambient lighting on N31
+
+Shaded terrain, buildings and spacecraft should pick up light from the same sky the player sees.
+
+- [x] Trace the existing sky irradiance in `BrunetonOrbit.cs` (`ApplyLocalAirLight`). In 0.48.0 both the planetshine switch and the Legacy terrain safeguard could suppress it. Direct sunlight filtering runs separately.
+- [x] In 0.49.1, select the ambient probe after the local atmosphere pass is scheduled. Allow unified N31 to supply sky fill independently of planetshine. Keep the Legacy fallback outside that path. Add [four lighting comparisons](LIVE.md#n31-lighting-comparison-0491) at locked exposure.
+- [x] [Orbital check](../live-results/sky049/README.md) at 760 km. Sky fill had no visible effect as expected. Planetshine also showed no measurable change on the station, which needs investigation.
+- [x] [Daytime external check](../live-results/sky049/README.md#daytime-departure) with all four lighting combinations. Sky fill remained visible with planetshine disabled.
+- [ ] Verify [0.49.2 daylight metering](LIVE.md#n31-daylight-exposure-0492) and reduced sky fill in flight. Turn the sunlit hull into and out of view over the same terrain. Check shadow color and terrain brightness with automatic exposure.
+- [ ] Check upper hull highlights, cockpit and open terrain. Verify planetshine independently on a shaded hull in orbit.
+- [ ] Make skylight respond to sun elevation, altitude and local up. Keep direct sunlight, atmospheric fill and light reflected from the ground independently testable. Avoid adding sky light twice.
+- [ ] Compare the same shaded hull and terrain at noon, sunset and night, then during ascent. Check both external and cockpit views.
+
+**Done when** shadows show believable sky color and retain detail in daylight, dusk transitions smoothly into darkness, and atmospheric fill fades naturally into orbit without exposure jumps.
+
+- [ ] Investigate warm, sunlit-looking clouds on N31’s night side. Compare Survey with a real flight at the same solar elevation and check whether cloud lighting follows the ship or the camera. Verify that deep-night clouds stay dim while stars and terrain remain visible.
+
+## 3. Planetshine from N31, Ashir and Telios
+
+Radiance already samples reflected sunlight from nearby bodies. The default configuration uses one Bond albedo (0.3) and per-body color tints. Refine this model alongside the new skylight controls.
+
+- [ ] Give each body its own reflectance and tint, keeping the shared setting as a fallback. Account for local ground bounce only once when leaving the surface.
+- [ ] Check that the side of the ship facing the illuminated planet picks up its color. Compare full, half and crescent phases at fixed exposure, then increase distance to check the falloff.
+- [ ] Check the shaded hull, cockpit and night terrain with each source toggled separately. Verify that reflected light fades as the source sets and that switching off planetshine preserves atmospheric fill.
+
+**Done when** the direction, color and intensity of reflected light follow the visible sunlit portion of each body without a jump between surface flight and orbit.
+
+## 4. Extend ship shadows over terrain
+
+The Ashir descent recording (`Screencast From 2026-12-26 11-45-29.mp4`, 00:29–00:37) shows a distinct ship shadow close to the ground around 00:33. Its disappearance farther out needs diagnosis. Track this separately from the opposition effect.
+
+- [ ] Repeat a low-Sun ascent and descent with stock lighting and Radiance. Keep the projected shadow location in frame. Log terrain clearance, camera-to-shadow distance, active cameras, shadow distance, cascades and terrain receiver changes.
+- [ ] Test the smallest fix supported by those results. If longer cascades hurt cockpit detail or GPU time, evaluate a ship-only shadow on the terrain. Keep the shadow aligned with sunlight as the external camera moves.
+- [ ] Verify touchdown through climb-out on Ashir and N31. Compare GPU frame times, close shadow sharpness and both VR eyes.
+
+**Done when** the shadow remains attached to the terrain over slopes, fades smoothly when too small to resolve and shows no abrupt cutoff, flicker or double shadow.
+
+## 5. Realistic, occlusion-aware sun flare
+
+Replace the stock sun flare with a restrained lens effect that responds to how much of the solar disk the camera can see.
+
+- [ ] Identify where the game draws the stock flare. Disable it while the replacement is active and restore it when the replacement is off. Preserve the solar disk and scene bloom.
+- [ ] Measure solar visibility across the relevant camera depths. Include nearby ship geometry, cockpit frames, stations, terrain, moons and planets. Account for partial coverage and atmospheric attenuation.
+- [ ] Drive glare and lens reflections from visible sunlight. Check exposure response and motion across thin edges to prevent flicker or lingering flare.
+
+**Done when** a ship wing can progressively cover the sun, full occlusion removes the flare, and moving back into sunlight restores it smoothly. Verify a planetary sunset and a moon transit as well.
+
+## 6. Bring Bruneton to Telios and support future planets
+
+**Final milestone.** Keep N31 working and make Telios the second planet using the shared atmosphere renderer.
+
+- [ ] Separate shared rendering code from N31-specific assumptions. Define per-body profiles for radius, atmosphere height, density and scattering, dust, lighting, cloud treatment and lookup tables.
+- [ ] Select the profile for the body being rendered, even when the player orbits a different body. Support full-scale terrain and distant proxies, including scenes where N31 and Telios appear together.
+- [ ] Build and validate a thin atmosphere for Telios. Repeat the opposition tests with the new scattering enabled. Check the existing Telios mod for overlapping visual effects and preserve its flight and gameplay settings. Keep Ashir airless and leave unconfigured bodies on their stock rendering paths.
+- [ ] Document how to add another planet, generate its tables, validate the result and fall back safely if data is missing.
+
+**Done when** both planets look consistent from the surface through distant views, neither inherits the other’s atmosphere, and a future supported planet can be added through a profile and data without copying the renderer.
+
+## Verification for each milestone
+
+Use the [live testing controls](LIVE.md) for matched camera angles and fixed-exposure comparisons. Repeat with automatic exposure, compare frame times against the starting build, and restore normal camera and exposure controls afterward. Prefer camera-only surveys for visual checks. Use an actual flight when testing terrain streaming or body transitions.

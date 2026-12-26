@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>Radiance</AssemblyName>
+    <Description>A radiometric lighting model for Flight of Nova: planetshine, eclipse, and one authority over every lighting knob.</Description>
+    <LangVersion>latest</LangVersion>
+    <GameDir Condition="'$(GameDir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/FlightOfNova</GameDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="Bruneton/N31.bin;Bruneton/N31Sky.bin;Bruneton/Bruneton-LICENSE.txt" TargetPath="RadianceBloom/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Shaders/RadianceBloom.dll" TargetPath="RadianceBloom/RadianceBloom.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Reference Include="BepInEx">
+      <HintPath>$(GameDir)/BepInEx/core/BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(GameDir)/BepInEx/core/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SpaceGraphicsToolkit"><HintPath>$(GameDir)/FlightOfNova_Data/Managed/SpaceGraphicsToolkit.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Keep the live config honest: the plugin's settings change every build,
+       and BepInEx keeps unknown keys forever unless something removes them. -->
+  <Target Name="SyncConfig" AfterTargets="Build" Condition="'$(SkipConfigSync)' != 'true'">
+    <Exec Command="python3 &quot;$(ProjectDir)sync-config.py&quot; &quot;$(ProjectDir)&quot; &quot;$(GameDir)/BepInEx/config/owen.floo.radiance.cfg&quot;"
+          ContinueOnError="true" />
+  </Target>
+
+</Project>

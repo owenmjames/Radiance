@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+root=$(mktemp -d)
+if [[ $# -gt 0 ]]; then
+  git clone -q --local "$1" "$root"
+else
+  git clone -q https://github.com/ebruneton/precomputed_atmospheric_scattering.git "$root"
+fi
+git -C "$root" checkout -q 34f14e745cff948f4ca3157d1b62a445ffa7286f
+sed -i 's@<glad/glad.h>@<epoxy/gl.h>@;s/^ private:/ public:/' "$root"/atmosphere/model.{cc,h}
+make -C "$root" atmosphere/definitions.glsl.inc atmosphere/functions.glsl.inc
+g++ -std=c++17 -O2 -I"$root" generate.cpp "$root"/atmosphere/model.cc -lepoxy -o "$root"/generate
+EGL_PLATFORM=surfaceless "$root"/generate
+python3 dust.py

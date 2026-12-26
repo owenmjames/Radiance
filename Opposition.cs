@@ -1,0 +1,236 @@
+using System;
+using System.Runtime.InteropServices;
+using SpaceGraphicsToolkit.Landscape;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Radiance
+{
+    public partial class RadiancePlugin
+    {
+        private static readonly int LocalSunId=Shader.PropertyToID("_LocalStarIntensity");
+        private float _surgeStrength=1;
+        private readonly MoonLight _ashirLight=new MoonLight(true);
+        private readonly MoonLight _teliosLight=new MoonLight(false);
+
+        private bool _regolith=true;
+        private CommandBuffer _moonCommands;
+        private readonly float[] _moonData=new float[20];
+
+        // Telemetry only. Disk average of 1/(1+(angle/width)^2) on the tangent plane.
+        // Narrow features dilute as the apparent disk grows. This is a
+        // disk photometry approximation, not a local terrain BRDF.
+        private static double Lobe(double phase,double radius,double width)
+        {
+            double x=radius*radius/(width*width), y=phase*phase/(width*width);
+            if(x<1e-6) return 1/(1+y);
+            double t=1+y-x;
+            return System.Math.Log(1+2*x/(System.Math.Sqrt(t*t+4*x)+t))/x;
+        }
+
+        private sealed class MoonLight
+        {
+            private readonly bool lunar;
+            private Renderer owner;
+            private Material queued;
+            private int oldQueue;
+            private MaterialPropertyBlock saved,draw;
+            public float phase, radius, gain=1;
+            public MoonLight(bool ash) { lunar=ash; }
+            public void Apply(RadiancePlugin plugin,Renderer body,Vector3 eye,Vector3 sun,float strength)
+            {
+                gain=1; phase=radius=-1;
+                if(!plugin.MoonVisible(body)) return;
+                var mat=body.sharedMaterial;
+                if(!mat || !mat.HasProperty(LocalSunId)) return;
+                var filter=body.GetComponent<MeshFilter>();
+                if(!filter || !filter.sharedMesh) return;
+                var bounds=filter.sharedMesh.bounds;
+                var tr=body.transform;
+                float size=Mathf.Abs(bounds.extents.x*tr.lossyScale.x);
+                Vector3 view=eye-tr.TransformPoint(bounds.center);
+                float d=view.magnitude;
+                if(d<=size || size<=0) return;
+                radius=Mathf.Asin(size/d)*Mathf.Rad2Deg;
+                phase=Mathf.Atan2(Vector3.Cross(view,sun).magnitude,Vector3.Dot(view,sun))*Mathf.Rad2Deg;
+                if(!plugin._regolith || !GeometryUtility.TestPlanesAABB(plugin._orbitPlanes,body.bounds)) return;
+                // Starting linear-light amplitudes and angular half widths
+                // in degrees. Broad shadow hiding and narrow backscatter.
+                double boost=lunar ? .36*Lobe(phase,radius,4)+.33*Lobe(phase,radius,.65)
+                                   : .17*Lobe(phase,radius,5)+.08*Lobe(phase,radius,1.1);
+                float taper=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,30,phase-radius));
+                gain=1+strength*taper*(float)boost;
+                if(saved==null) { saved=new MaterialPropertyBlock(); draw=new MaterialPropertyBlock(); }
+                body.GetPropertyBlock(saved);
+                float alpha=saved.HasFloat(SurfaceAlpha)?saved.GetFloat(SurfaceAlpha):
+                    mat.HasProperty(SurfaceAlpha)?mat.GetFloat(SurfaceAlpha):1;
+                if(alpha<=0) return;
+                plugin.QueueMoon(view/size,1/size,sun,lunar,body==plugin._planetLighting.FullScaleSurface);
+                // Draw solids before applying the disk response. Keep the
+                // transparent atmosphere out of the reflectance correction.
+                if(mat.renderQueue>2500) {
+                    queued=mat;
+                    oldQueue=mat.renderQueue;
+                    mat.renderQueue=2445;
+                }
+                if(!mat.HasProperty(GlobeSpecular)) return;
+                body.GetPropertyBlock(draw);
+                Color spec=saved.HasColor(GlobeSpecular)?saved.GetColor(GlobeSpecular):mat.GetColor(GlobeSpecular);
+                float scale=lunar ? 0 : .08f;
+                draw.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
+                owner=body;
+                body.SetPropertyBlock(draw);
+            }
+            public void Restore()
+            {
+                if(owner) owner.SetPropertyBlock(saved.isEmpty?null:saved);
+                owner=null;
+                if(queued) queued.renderQueue=oldQueue;
+                queued=null;
+            }
+        }
+
+        [DllImport("RadianceBloom")]
+        private static extern int MoonNew(IntPtr color,IntPtr depth,IntPtr mask,out IntPtr state);
+
+        private sealed class MoonTarget
+        {
+            public RenderTexture color,mask;
+            public IntPtr state;
+            public void Release()
+            {
+                if(state!=IntPtr.Zero) OrbitRelease(state);
+                state=IntPtr.Zero;
+                if(mask) UnityEngine.Object.Destroy(mask);
+                mask=color=null;
+            }
+            public void Prepare(RenderTexture target,bool terrain)
+            {
+                if(color==target && state!=IntPtr.Zero && (!terrain || mask)) return;
+                Release();
+                color=target;
+                if(terrain) {
+                    mask=new RenderTexture(target.width,target.height,24,RenderTextureFormat.Depth)
+                        {name="Radiance terrain depth"};
+                    if(!mask.Create()) throw new InvalidOperationException("Terrain depth allocation failed");
+                }
+                int hr=MoonNew(target.GetNativeTexturePtr(),target.GetNativeDepthBufferPtr(),
+                    mask ? mask.GetNativeDepthBufferPtr() : IntPtr.Zero,out state);
+                if(hr<0) throw new InvalidOperationException($"Moon target failed 0x{hr:X8}");
+            }
+        }
+
+        private readonly MoonTarget[] _moonTargets={new MoonTarget(),new MoonTarget(),new MoonTarget()};
+        private RenderTexture[] _moonEyes;
+        private Camera _moonCamera;
+        private MoonTarget _moonTarget;
+        private SgtSphereLandscape _landscape;
+        private bool _tilePass, _tileQueued;
+        private float _findLandscapeAt;
+        private bool MoonVisible(Renderer r) => r && r.enabled && r.gameObject.activeInHierarchy &&
+            !r.forceRenderingOff && (_moonCamera.cullingMask & (1<<r.gameObject.layer))!=0;
+
+        // Reuse PlanetForge's instanced, displaced mesh and per-batch data.
+        // Matching its depth against the scene excludes ships and structures.
+        private bool TerrainReady(Camera c)
+        {
+            if(_binding.Altitude>200000) return false;
+            if(!_landscape && Time.unscaledTime>=_findLandscapeAt) {
+                _findLandscapeAt=Time.unscaledTime+1;
+                _landscape=UnityEngine.Object.FindAnyObjectByType<SgtSphereLandscape>();
+            }
+            return _landscape && _landscape.isActiveAndEnabled && _landscape.blyp &&
+                (c.cullingMask & (1<<_landscape.gameObject.layer))!=0 &&
+                SgtLandscape.batchMeshes!=null && SgtLandscape.batchMeshes.Length>0 &&
+                SgtLandscape.batchMeshes[0] && _landscape.batches.Count>0;
+        }
+
+        private void QueueMoon(Vector3 observer,float units,Vector3 sun,bool lunar,bool local,bool tilesOnly=false)
+        {
+            bool tiles=local && _tilePass;
+            var c=_moonCamera;
+            var cmd=_moonCommands;
+            if(_moonTarget!=null) _moonTarget.Prepare(c.targetTexture,tiles);
+            else EnsureOrbit();
+            if(tiles) {
+                cmd.SetRenderTarget(_moonTarget.mask);
+                cmd.ClearRenderTarget(true,false,Color.clear);
+                foreach(var batch in _landscape.batches)
+                    if(batch.biub>0)
+                        cmd.DrawMeshInstancedProcedural(SgtLandscape.batchMeshes[0],0,_landscape.blyp,
+                            0,batch.biub,batch.biuj);
+                cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+                _tileQueued=true;
+            }
+            SetAirVector(0,observer,(lunar ? -1 : -2)-(tilesOnly ? 2 : 0),_moonData);
+            SetAirVector(4,sun,_surgeStrength,_moonData);
+            SetRays(c,units,tiles ? 65 : 61,_moonData);
+            if(_once==IntPtr.Zero) _once=AirOnceCallback();
+            IssueOnce(cmd,_moonData,_moonTarget?.state ?? IntPtr.Zero);
+        }
+
+        private void ApplyOpposition(Camera c)
+        {
+            if(!_armed || !_regolith || _planetLighting==null || _binding.ActiveIndex<0 ||
+               !c.targetTexture || _moonCamera || !SystemInfo.usesReversedZBuffer ||
+               QualitySettings.activeColorSpace!=ColorSpace.Gamma) return;
+            var rt=c.targetTexture;
+            bool desktop=_desktop==this && rt==_world;
+            int eye=desktop ? 0 : _moonEyes!=null && rt==_moonEyes[0] ? 1 :
+                _moonEyes!=null && rt==_moonEyes[1] ? 2 : -1;
+            if(eye<0) return;
+            bool far=desktop ? c==_far : c.name=="Camera Far";
+            if(!far && !(desktop ? c==_mid : c.name=="Camera Mid")) return;
+            var id=_binding.Bodies[_binding.ActiveIndex].bodyName;
+            bool local=id==xo.Planet.ASH || id==xo.Planet.TOS;
+            if(!far && !local) return;
+            Vector3 sun=_binding.StarDirection.normalized,eyePos=c.transform.position;
+            if(sun.sqrMagnitude<.9f) return;
+            _moonCamera=c;
+            Camera.onPostRender+=FinishOpposition;
+            try {
+                _tileQueued=false;
+                _tilePass=local && TerrainReady(c);
+                _moonTarget=desktop && !_tilePass ? null : _moonTargets[eye];
+                if(_moonCommands==null) _moonCommands=new CommandBuffer {name="Radiance moon reflectance"};
+                if(far) {
+                    GeometryUtility.CalculateFrustumPlanes(c,_orbitPlanes);
+                    var full=_planetLighting.FullScaleSurface;
+                    bool active=MoonVisible(full);
+                    _ashirLight.Apply(this,active && id==xo.Planet.ASH ? full : _planetLighting.AshirDisk,eyePos,sun,_surgeStrength);
+                    _teliosLight.Apply(this,active && id==xo.Planet.TOS ? full : _planetLighting.TeliosDisk,eyePos,sun,_surgeStrength);
+                }
+                if(_tilePass && !_tileQueued && _binding.Planet) {
+                    float radius=_binding.Bodies[_binding.ActiveIndex].radius;
+                    QueueMoon((eyePos-_binding.Planet.transform.position)/radius,1/radius,sun,id==xo.Planet.ASH,true,true);
+                }
+                if(_moonCommands.sizeInBytes>0) c.AddCommandBuffer(CameraEvent.BeforeForwardAlpha,_moonCommands);
+            }
+            catch(Exception e) {
+                FinishOpposition(c);
+                _regolith=false;
+                Logger.LogWarning("Moon shading disabled. "+e);
+            }
+        }
+        private void FinishOpposition(Camera camera)
+        {
+            if(camera!=_moonCamera) return;
+            Camera.onPostRender-=FinishOpposition;
+            if(_moonCommands!=null && _moonCommands.sizeInBytes>0) {
+                if(camera) camera.RemoveCommandBuffer(CameraEvent.BeforeForwardAlpha,_moonCommands);
+                _moonCommands.Clear();
+            }
+            _ashirLight.Restore();
+            _teliosLight.Restore();
+            _moonCamera=null;
+        }
+        private void StopMoons()
+        {
+            Camera.onPreCull-=ApplyOpposition;
+            FinishOpposition(_moonCamera);
+            foreach(var target in _moonTargets) target.Release();
+            _moonCommands?.Release();
+            _moonCommands=null;
+        }
+    }
+}
