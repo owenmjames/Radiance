@@ -157,6 +157,17 @@ such.
     station).
   - **No self-shine on terrain:** `ShineRatio()` excludes the active body's own
     irradiance so N31 never lights its own surface.
+  - **Fake `_ColorTwilight` removal & orbital night-ambient continuity:**
+    `SolidPlanetGamma_III` adds `pow(1 - (N·L)², 80) * 0.1 * _ColorTwilight`
+    inside the `_LocalStarIntensity` product, creating an unphysical bright
+    orange band along the terminator of N31 (`(0.331, 0.206, 0)`) and even
+    airless Ashir. Zeroing `_ColorTwilight` via `MaterialPropertyBlock` on
+    unified N31 (`DesktopHdr.cs`) and airless Ashir (`Opposition.cs`) lets
+    Bruneton scattering own N31's twilight and keeps Ashir's terminator sharp.
+    Likewise, removing the `30–145 km` `local` cutoff from `Bloom.hlsl`'s night
+    preservation term ensures `DistantNightSideScale`, terrain planetshine, and
+    future night-side outpost lights are not multiplied straight to `0` above
+    145 km (view-path transmittance `tr * dustT` still attenuates them).
   - **Scope gap (body-to-body planetshine):** Distant celestial bodies do not
     yet receive reflected irradiance from neighboring bodies (e.g., N31-shine /
     Earthshine on crescent Ashir's shadowed hemisphere); they still rely on a
