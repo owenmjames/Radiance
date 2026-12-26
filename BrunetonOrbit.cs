@@ -450,7 +450,6 @@ namespace Radiance
             // has no air pass of its own and keeps the HUD untouched.
             if (c==(UnifiedLocal ? _near : _mid)) { RestoreAir(); return; }
             if (c!=_far) return;
-            _clouds?.Restore();
             if (!_insideAir && !UnifiedLocal) RestoreAir();
             if (_earlyFarAir) { _airFrame=Time.frameCount; return; }
             try
