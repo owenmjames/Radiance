@@ -189,6 +189,10 @@ such.
     preservation term ensures `DistantNightSideScale`, terrain planetshine, and
     future night-side outpost lights are not multiplied straight to `0` above
     145 km (view-path transmittance `tr * dustT` still attenuates them).
+    On unified N31, `PlanetLighting.cs` also applies `DistantNightSideScale`
+    uniformly across all altitudes instead of ramping `125×` brighter below
+    `145 km` (`1.0` at `≤ 30 km` vs `0.008` in orbit, which previously caused
+    `peak = 3.07` blazing desert at `~93 km` dropping to `0.026` by `195 km`).
   - **Preventing `_LocalStarAmbientIntensity` compounding (`PlanetLighting.cs`):**
     Writing scaled values into shared material assets (`m.SetFloat`) when a
     `MaterialPropertyBlock` already covers the renderer caused cloned/reloaded
