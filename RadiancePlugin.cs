@@ -1482,7 +1482,7 @@ namespace Radiance
         // intensities, key value, gains, toggles -- is left alone.
         private void MigrateLimits()
         {
-            const int currentVersion = 15;
+            const int currentVersion = 16;
             ConfigEntry<int> stamp = Config.Bind("General", "ConfigVersion", 0,
                 "Which build last wrote the safety limits below. Do not edit.");
 
@@ -1497,6 +1497,8 @@ namespace Radiance
                 Reset(_maxGain, e => (float)e.DefaultValue, "MaxGain");
             if (_starStops.Value == 2.5f)
                 Reset(_starStops, e => (float)e.DefaultValue, "DarkSkyBoostStops");
+            if (Mathf.Approximately(_globeGlint.Value, 0.18f))
+                Reset(_globeGlint, e => (float)e.DefaultValue, "N31GlobeSpecular");
 
             stamp.Value = currentVersion;
         }
