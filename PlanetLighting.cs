@@ -576,9 +576,14 @@ namespace Radiance
                 // how Black Sky made its nights unflyable.
                 if (_matAmbient.TryGetValue(m, out var ambientBase))
                 {
-                    // The body underfoot keeps its stock night side until you
-                    // climb away from it, then joins everything else.
-                    float fraction = distant
+                    // Keep unified N31's night-side ambient consistent from
+                    // surface to orbit instead of ramping 125x brighter below
+                    // 145 km (exposed after fixing Menu->Flight compounding).
+                    bool flatNight = distant || (suppressN31Twilight
+                        && entry.BodyIndex >= 0 && bodies != null
+                        && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null
+                        && bodies[entry.BodyIndex].bodyName == xo.Planet.N31);
+                    float fraction = flatNight
                         ? Mathf.Max(0f, ambientFraction)
                         : Mathf.Lerp(1f, Mathf.Max(0f, ambientFraction),
                                      Mathf.Clamp01(activeBodyNightFactor));
