@@ -106,11 +106,19 @@ such.
   - **Ashir (airless Moon analogue):** Stronger shadow hiding (`0.36`, 4.0°) and
     coherent backscatter (`0.33`, 0.65°), stronger Lommel–Seeliger center-to-limb
     flattening (`0.65`), zero stock specular spot, `0.62×` linear diffuse
-    reflectance scale.
+    reflectance scale. Measured 80-radius rise of `+50.2%` at 0° (`1.46×` vs
+    10°), matching Clementine's `>40%` lunar surge from 4° to 0°.
   - **Telios (thin-atmosphere Mars analogue):** Softer opposition lobes (`0.17`,
     5.0° and `0.08`, 1.1°), gentler Lommel–Seeliger factor (`0.35`), retains
     `8%` of stock specular color pending dedicated thin-atmosphere Bruneton
-    profile.
+    profile. Measured `+20.5%` at 80 radii (`+13.8%` at 15 radii) with smooth
+    center-to-limb darkening and zero clipping.
+  - **Known limitation (broad phase slope):** Beyond `15°–30°`, both bodies rely
+    on the stock Lambertian falloff plus Lommel–Seeliger without a broader
+    backscattering single-particle phase function `P(g)`, leaving `30°` and `90°`
+    flatter than disk-integrated lunar/Martian curves (`Ashir 90°` ≈ `0.35×` of
+    `10°` vs Moon `~0.10–0.15×`). Kept as-is until Telios receives its thin
+    atmosphere (Milestone 6).
   - Applied per pixel on sunlit surfaces only (`mu0 > 0`) with a smooth phase
     taper (`15°–30°`), leaving shadowed hemispheres untouched.
 
@@ -140,6 +148,20 @@ such.
   each visible body's sunlit cap and projects it into SH L2 (`ambientProbe`).
   Atmospheric sky fill on unified local N31 comes from `N31Sky.bin` irradiance
   independently of planetshine so each component can be isolated and verified.
+  - **Per-body Bond albedos:** N31 `0.30` (Earth-like), Ashir `0.12` (lunar
+    regolith), Telios `0.25` (Martian dust/rock); other bodies fall back to
+    `Planetshine.Albedo`.
+  - **No self-occlusion:** Horizon culling (`GroundOcclusion`) applies only to
+    bodies other than `GroundBodyIndex`. Previously, N31 culled 90% of its own
+    planetshine at 760 km orbit (producing zero measurable change on the menu
+    station).
+- **N31 cloud lighting (`CloudLighting.cs`):** The stock cloud controller
+  (`zl`) drives unlit alpha-blended sheets (`Cloud_alpha_blend_lod`) using the
+  *vessel's* `hc.nighTimeDetected` flag, leaving clouds warm and sunlit on the
+  night side in Survey (when the vessel is in daylight) and un-exposed at deep
+  night. Overriding `_TintColor.rgb` (preserving alpha) from the *camera's*
+  local solar elevation keeps daylight clouds untouched (`mu >= 0.20`) and dims
+  deep-night clouds (`mu <= -0.10`) to a subtle cool tone.
 
 ## 6. Key References
 

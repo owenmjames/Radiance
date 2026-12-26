@@ -12,7 +12,8 @@ Work through these milestones in order. The starting point is Radiance 0.45.4. P
 
 - [x] Capture both moons at all seven target phases at 15 and 80 body radii in 0.47.0. Both sweeps recorded zero clipped pixels. Ashir’s diffuse level changed afterward.
 - [x] Check [Ashir’s revised brightness and terrain response](../live-results/ash048/README.md) in 0.48.0. The surge remained visually stable through touchdown in the 11-45-29 Ashir recording. Keep this look as the reference.
-- [ ] **Next flight** — ascend from Ashir through the terrain-to-globe change at fixed exposure. Watch for a sudden change in brightness or color, then repeat with auto exposure. Check Telios independently against the Mars reference before changing its profile.
+- [x] Check Telios independently at 15 radii (`0°, 1°, 2°, 5°, 10°, 30°`) with fixed exposure and zero clipping (`+13.8%` surge at `0°`, smooth center-to-limb darkening; `90°` at `15R` was transited by N31 and needs a clear angle). Keeping Telios's profile unchanged until Milestone 6 adds its thin atmosphere.
+- [ ] **Next flight** — ascend from Ashir through the terrain-to-globe change at fixed exposure. Watch for a sudden change in brightness or color, then repeat with auto exposure.
 - [ ] Verify stereo alignment and comfort in a headset. Desktop comparisons and simulated eye projections cover only part of this check.
 
 ## 1. Opposition surge on Ashir and Telios
@@ -45,13 +46,13 @@ Shaded terrain, buildings and spacecraft should pick up light from the same sky 
 
 **Done when** shadows show believable sky color and retain detail in daylight, dusk transitions smoothly into darkness, and atmospheric fill fades naturally into orbit without exposure jumps.
 
-- [ ] Investigate warm, sunlit-looking clouds on N31’s night side. Compare Survey with a real flight at the same solar elevation and check whether cloud lighting follows the ship or the camera. Verify that deep-night clouds stay dim while stars and terrain remain visible.
+- [x] Investigate warm, sunlit-looking clouds on N31’s night side. `zl.doc()` reads the player vessel's `hc.nighTimeDetected`, keeping clouds on warm daytime `Cloud_alpha_blend_lod` tints in Survey and leaving unlit night tints too bright. Added `CloudLighting.cs` to scale `_TintColor.rgb` (preserving alpha) from the camera's local solar elevation during unified local N31 `Far` draws. Needs live verification after restart.
 
 ## 3. Planetshine from N31, Ashir and Telios
 
 Radiance already samples reflected sunlight from nearby bodies. The default configuration uses one Bond albedo (0.3) and per-body color tints. Refine this model alongside the new skylight controls.
 
-- [ ] Give each body its own reflectance and tint, keeping the shared setting as a fallback. Account for local ground bounce only once when leaving the surface.
+- [x] Give each body its own reflectance (`N31 = 0.30`, `ASH = 0.12`, `TOS = 0.25`) with `Planetshine.Albedo` fallback, and stop `GroundOcclusion` from self-occluding the active planet (fixed the zero-change station test at 760 km). Needs live verification after restart.
 - [ ] Check that the side of the ship facing the illuminated planet picks up its color. Compare full, half and crescent phases at fixed exposure, then increase distance to check the falloff.
 - [ ] Check the shaded hull, cockpit and night terrain with each source toggled separately. Verify that reflected light fades as the source sets and that switching off planetshine preserves atmospheric fill.
 

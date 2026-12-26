@@ -69,6 +69,8 @@ namespace Radiance
         private IntPtr _once;
         private Light _filteredStar;
         private Color _originalStar, _sunFilter;
+        private CloudLighting _clouds;
+        private float _cloudMu = 1f;
         private byte[] _transmit, _skyLight;
         private Color _indirect;
         private float _meterDaylight;
@@ -252,12 +254,15 @@ namespace Radiance
                 SetAirVector(4,star.normalized,Mathf.Clamp(scale,0,10000));
                 SetRays(_far,units,_terrainDepth ? 1 : 0);
                 _meterDaylight=0;
+                _cloudMu=1f;
                 if (_insideAir || UnifiedLocal) {
                     float mu=Vector3.Dot(rel.normalized,star.normalized);
                     _sunFilter=SunFilter(height*units,mu);
-                    if (UnifiedLocal && _insideAir)
+                    if (UnifiedLocal && _insideAir) {
+                        _cloudMu=mu;
                         _meterDaylight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.15f,mu)) *
                             Mathf.SmoothStep(1,0,Mathf.InverseLerp(12,45,height*units));
+                    }
                     _indirect=!_insideAir ? Color.black : LookupRGB(_skyLight,64,16,.5f+.5f*mu,height*units*.01f);
                     if (_unifiedFrame) _indirect=_indirect.gamma*gain;
                     else _indirect*=Mathf.Min(10000f,scale);
@@ -372,6 +377,10 @@ namespace Radiance
                     if (_savedFog) RenderSettings.fog=false;
                 }
                 if (_insideAir) {
+                    if (UnifiedLocal) {
+                        if (_clouds == null) _clouds = new CloudLighting(Logger);
+                        _clouds.Apply(_binding, _cloudMu);
+                    }
                     SetRays(_mid,6360f/_airRadius,2);
                     BeforeAlpha(_mid);
                     SetRays(_far,6360f/_airRadius,1);
@@ -441,6 +450,7 @@ namespace Radiance
             // has no air pass of its own and keeps the HUD untouched.
             if (c==(UnifiedLocal ? _near : _mid)) { RestoreAir(); return; }
             if (c!=_far) return;
+            _clouds?.Restore();
             if (!_insideAir && !UnifiedLocal) RestoreAir();
             if (_earlyFarAir) { _airFrame=Time.frameCount; return; }
             try
@@ -480,6 +490,7 @@ namespace Radiance
             if (_hidSky && _spaceSky) _spaceSky.forceRenderingOff=false;
             if (_hidShell && _shell) _shell.forceRenderingOff=false;
             if (_changedSky && _spaceSky) _spaceSky.SetPropertyBlock(_oldSky.isEmpty?null:_oldSky);
+            _clouds?.Restore();
             _changedSky=_hidSky=_hidShell=false;
         }
         private void StopAir()

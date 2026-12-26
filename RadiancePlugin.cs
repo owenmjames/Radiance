@@ -1675,10 +1675,11 @@ namespace Radiance
         // How much of the sky the ground is taking up, and which way is up.
         // Both fade out with altitude: on the surface the planet blocks half
         // of everything, and from orbit it blocks almost nothing.
-        private void GroundFrame(Vector3 camPos, out Vector3 up, out float occlusion)
+        private void GroundFrame(Vector3 camPos, out Vector3 up, out float occlusion, out int bodyIndex)
         {
             up = Vector3.zero;
             occlusion = 0f;
+            bodyIndex = -1;
 
             GameObject planet = _binding.Planet;
             if (planet == null) return;
@@ -1688,11 +1689,17 @@ namespace Radiance
             if (d < 1f) return;
 
             up = delta / d;
+            int active = _binding.ActiveIndex;
+            bodyIndex = active;
 
             // Full occlusion at the surface, gone by a couple of radii out.
             float radius = 0f;
-            foreach (BodyReport r in _model.Reports)
-                if (r.Radius > radius) radius = r.Radius;
+            if (_binding.Bodies != null && active >= 0 && active < _binding.Bodies.Length
+                && _binding.Bodies[active] != null)
+                radius = _binding.Bodies[active].radius;
+            if (radius < 1f)
+                foreach (BodyReport r in _model.Reports)
+                    if (r.Radius > radius) radius = r.Radius;
             if (radius < 1f) radius = d;
 
             occlusion = Mathf.Clamp01(1f - Mathf.InverseLerp(radius * 1.02f, radius * 2f, d));
@@ -1700,12 +1707,13 @@ namespace Radiance
 
         private ModelSettings Settings()
         {
-            GroundFrame(_lastCameraPos, out Vector3 up, out float occlusion);
+            GroundFrame(_lastCameraPos, out Vector3 up, out float occlusion, out int groundBody);
 
             return new ModelSettings
             {
                 GroundNormal = up,
                 GroundOcclusion = occlusion,
+                GroundBodyIndex = groundBody,
                 StarIrradiance = _starIrradianceNow,
                 Albedo = Mathf.Max(0f, _albedo.Value),
                 Gain = Mathf.Max(0f, _gain.Value),

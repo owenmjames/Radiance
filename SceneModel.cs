@@ -33,6 +33,7 @@ namespace Radiance
         // below the local horizon has a planet in the way.
         public Vector3 GroundNormal;
         public float GroundOcclusion;      // 0 = free space, 1 = on the surface
+        public int GroundBodyIndex;        // body providing the horizon; never occludes itself
         // Irradiance arriving from the star, in whatever units the RENDERER
         // is working in -- i.e. the star light's actual intensity, not a
         // notional 1.0. Getting this wrong scales every reflected quantity
@@ -96,7 +97,7 @@ namespace Radiance
         private struct BodyInfo
         {
             public CelestialBodyProperties Body;
-            public string Name, Terrain;
+            public string Name, Code, Terrain;
             public bool IsStar;
         }
         private BodyInfo[] _info = Array.Empty<BodyInfo>();
@@ -207,6 +208,7 @@ namespace Radiance
                 var body = bodies[i];
                 if (body == null || ReferenceEquals(_info[i].Body, body)) continue;
                 _info[i] = new BodyInfo { Body = body, Name = body.name,
+                    Code = body.bodyName.ToString(),
                     Terrain = body.terrainSystem.ToString(), IsStar = LooksLikeStar(body) };
             }
             int active = g.ActiveIndex;
@@ -308,10 +310,12 @@ namespace Radiance
                 }
             }
             float w = omega / n;
-            float k = s.Albedo * Mathf.Max(0f, s.StarIrradiance) / Mathf.PI;
+            float albedo = BodyAlbedo(_info[c.Index].Code, s.Albedo);
+            float k = albedo * Mathf.Max(0f, s.StarIrradiance) / Mathf.PI;
 
             bool occlude = s.GroundOcclusion > 0.001f
-                           && s.GroundNormal.sqrMagnitude > 1e-6f;
+                           && s.GroundNormal.sqrMagnitude > 1e-6f
+                           && c.Index != s.GroundBodyIndex;
 
             Vector3 tangent = Vector3.Cross(toBody, Mathf.Abs(toBody.y) < 0.9f ? Vector3.up : Vector3.right);
             if (tangent.sqrMagnitude < 1e-8f) tangent = Vector3.Cross(toBody, Vector3.forward);
@@ -388,6 +392,19 @@ namespace Radiance
             float soft = Mathf.Max(1f, c.Radius * Mathf.Max(1e-4f, s.PenumbraFraction));
             return Mathf.SmoothStep(0f, 1f,
                 Mathf.InverseLerp(c.Radius - soft, c.Radius + soft, perp));
+        }
+
+        // Per-body Bond albedo (Earth-like N31, lunar Ashir, Martian Telios),
+        // falling back to the shared Planetshine.Albedo setting for other bodies.
+        internal static float BodyAlbedo(string code, float fallback)
+        {
+            switch (code)
+            {
+                case "N31": return 0.30f;
+                case "ASH": return 0.12f;
+                case "TOS": return 0.25f;
+                default: return fallback;
+            }
         }
 
         private static float RadicalInverse2(int i)
