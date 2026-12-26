@@ -155,6 +155,13 @@ such.
     bodies other than `GroundBodyIndex`. Previously, N31 culled 90% of its own
     planetshine at 760 km orbit (producing zero measurable change on the menu
     station).
+  - **No self-shine on terrain:** `ShineRatio()` excludes the active body's own
+    irradiance so N31 never lights its own surface.
+  - **Scope gap (body-to-body planetshine):** Distant celestial bodies do not
+    yet receive reflected irradiance from neighboring bodies (e.g., N31-shine /
+    Earthshine on crescent Ashir's shadowed hemisphere); they still rely on a
+    flat `DistantNightSideScale` ratio. Tracked under Milestone 3 in
+    [ROADMAP.md](ROADMAP.md).
 - **N31 cloud lighting (`CloudLighting.cs`):** The stock cloud controller
   (`zl`) drives unlit alpha-blended sheets (`Cloud_alpha_blend_lod`) using the
   *vessel's* `hc.nighTimeDetected` flag, leaving clouds warm and sunlit on the
