@@ -49,8 +49,19 @@ namespace Radiance
             new Dictionary<Material, Dictionary<string, float>>();
         private readonly Dictionary<Material, Dictionary<string, float>> _matAmbient =
             new Dictionary<Material, Dictionary<string, float>>();
+        private readonly Dictionary<string, float> _ambientBaselineByKey =
+            new Dictionary<string, float>();
         private readonly Dictionary<Shader, string[]> _ambientByShader =
             new Dictionary<Shader, string[]>();
+
+        private static string AmbientKey(int bodyIndex, Material m, string prop)
+        {
+            string name = m.name ?? "";
+            const string suffix = " (Instance)";
+            if (name.EndsWith(suffix, StringComparison.Ordinal))
+                name = name.Substring(0, name.Length - suffix.Length);
+            return $"{bodyIndex}:{name}:{prop}";
+        }
 
         // Material.SetFloat(string) hashes the name on every call, and this
         // now runs for every property of every planet material every frame.
@@ -289,10 +300,21 @@ namespace Radiance
 
             // The night-side term is a separate quantity with its own stock
             // value, so it gets its own baseline rather than borrowing the
-            // body field, which describes direct starlight only.
+            // body field, which describes direct starlight only. Cache by
+            // body/material/property name (ignoring "(Instance)") so a scene
+            // transition or cloned material never re-captures a scaled value.
             var ambient = new Dictionary<string, float>();
             foreach (string p in AmbientPropertiesFor(m.shader))
-                if (m.HasProperty(p)) ambient[p] = m.GetFloat(p);
+            {
+                if (!m.HasProperty(p)) continue;
+                string key = AmbientKey(bodyIndex, m, p);
+                if (!_ambientBaselineByKey.TryGetValue(key, out float baseVal))
+                {
+                    baseVal = m.GetFloat(p);
+                    _ambientBaselineByKey[key] = baseVal;
+                }
+                ambient[p] = baseVal;
+            }
 
             _matAmbient[m] = ambient;
 
@@ -522,7 +544,7 @@ namespace Radiance
                 {
                     int id = Id(kv.Key);
                     if (viaBlock) _block.SetFloat(id, kv.Value * scale);
-                    m.SetFloat(id, kv.Value * scale);   // the asset too, harmlessly
+                    else m.SetFloat(id, kv.Value * scale);
                     LastProperty = kv.Key;
                     LastValue = kv.Value * scale;
                     DrivenProperties++;
@@ -558,7 +580,7 @@ namespace Radiance
                         int id = Id(kv.Key);
                         float value = kv.Value * fraction + shine;
                         if (viaBlock) _block.SetFloat(id, value);
-                        m.SetFloat(id, value);
+                        else m.SetFloat(id, value);
                         LastAmbient = value;
                         AmbientProperties++;
                     }
@@ -662,6 +684,7 @@ namespace Radiance
 
             _matBaseline.Clear();
             _matAmbient.Clear();
+            _ambientBaselineByKey.Clear();
             _fieldBaseline.Clear();
             _entries.Clear();
             _hasWritten = false;

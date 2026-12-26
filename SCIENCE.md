@@ -88,6 +88,17 @@ such.
     layer (`r < 6428 km`), keeping ground-to-orbit transitions continuous.
   - Ground zenith radiance stays below `1/255` at `gain = 1`, preserving star
     visibility from the surface.
+  - **Lower-atmosphere night ambient scattering:** Because the night terrain
+    carries a faint ambient floor (`DistantNightSideScale`) while direct solar
+    in-scattering is zero, extinction (`tr * dustT`) along grazing limb rays
+    otherwise leaves a dark gap between the faintly lit desert edge and the
+    ~74–90 km airglow shell. Adding a weak `(1 - tr)` single-scatter term
+    weighted by the dust fraction (`lerp((0.56,0.64,0.78), (0.95,0.62,0.36),
+    dustFrac * 0.75) * 9.5e-6 * ambNight`) bridges the lower limb softly into
+    the airglow without brightening the sky zenith (`< 1/255` overhead) or
+    touching daylight/twilight. *Approximation:* fixed scale calibrated to
+    N31's `DistantNightSideScale = 0.008`; wiring it directly to the active
+    body's live ambient ratio is left for Milestones 6–7.
 - *Approximation:* peak heights are compressed into the 68–100 km optical shell,
   and species relative weights (`0.42 / 0.72 / 0.20`, overall `5.5e-8`) are
   visually calibrated at `gain = 1` (`StarIntensity = 200`).
@@ -168,6 +179,14 @@ such.
     preservation term ensures `DistantNightSideScale`, terrain planetshine, and
     future night-side outpost lights are not multiplied straight to `0` above
     145 km (view-path transmittance `tr * dustT` still attenuates them).
+  - **Preventing `_LocalStarAmbientIntensity` compounding (`PlanetLighting.cs`):**
+    Writing scaled values into shared material assets (`m.SetFloat`) when a
+    `MaterialPropertyBlock` already covers the renderer caused cloned/reloaded
+    materials (e.g., Menu → Flight) to re-capture `0.00064` (`0.08 × 0.008`) as
+    the new "stock" baseline and multiply by `DistantNightSideScale` a second
+    time (crushing flight night sides from ~`25/255` to `1/255`). Shared assets
+    are now left untouched when `viaBlock` is true, and ambient baselines are
+    cached by `(bodyIndex, normalizedMaterialName, property)`.
   - **Scope gap (body-to-body planetshine):** Distant celestial bodies do not
     yet receive reflected irradiance from neighboring bodies (e.g., N31-shine /
     Earthshine on crescent Ashir's shadowed hemisphere); they still rely on a

@@ -380,8 +380,16 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 .86*warmCloud*cloudBand*lowSunlit);
         }
         float3 light=transmitted+scatter;
-        if (!mid && (view==0 || view==7 || view==8))
+        if (!mid && (view==0 || view==7 || view==8)) {
             light+=nightAirglow(entry,dir,r,p,distance,sun.xyz,tr);
+            // Faint night scatter from terrain ambient & starlight so the lower
+            // limb bridges smoothly from lit night terrain into the airglow shell.
+            float muMid=dot(normalize(entry+clamp(-p,0,distance)*dir),sun.xyz);
+            float ambNight=1-smoothstep(-0.16,0.04,muMid);
+            float dustFrac=saturate((1-dustT)/max(1e-4,1-tr.g));
+            float3 nightTint=lerp(float3(0.56,0.64,0.78),float3(0.95,0.62,0.36),dustFrac*0.75);
+            light+=(1-tr)*nightTint*(ambNight*9.5e-6);
+        }
         // Gently desaturate warm terrain through blue haze at constant
         // luminance, without biasing the mixture toward green.
         if (!mid && (ground || clipped) && surface.r>surface.b) {
