@@ -50,13 +50,15 @@ Shaded terrain, buildings and spacecraft should pick up light from the same sky 
 
 ## 3. Planetshine from N31, Ashir and Telios
 
-Radiance already samples reflected sunlight from nearby bodies. The default configuration uses one Bond albedo (0.3) and per-body color tints. Refine this model alongside the new skylight controls.
+Radiance already samples reflected sunlight from nearby bodies into the SH L2 ambient probe for ships, stations, and nearby lit objects, and feeds a scalar `ShineRatio()` from *other* bodies into the active body's terrain (`_LocalStarAmbientIntensity`, excluding self-shine as of PR #1). **Distant celestial bodies do not yet receive planetshine**—their shadowed hemispheres currently use only the flat `DistantNightSideScale` floor (no directional, tinted, phase-accurate N31-shine/Earthshine on Ashir's dark side, or moonshine on N31).
 
-- [x] Give each body its own reflectance (`N31 = 0.30`, `ASH = 0.12`, `TOS = 0.25`) with `Planetshine.Albedo` fallback, and stop `GroundOcclusion` from self-occluding the active planet (fixed the zero-change station test at 760 km). Needs live verification after restart.
+- [x] Give each body its own reflectance (`N31 = 0.30`, `ASH = 0.12`, `TOS = 0.25`) with `Planetshine.Albedo` fallback, and stop `GroundOcclusion` from self-occluding the active planet (fixed the zero-change station test at 760 km). Verified live in PR #1.
+- [ ] Extend planetshine to **celestial bodies themselves** (not just vessels/stations and scalar active-terrain ambient): evaluate body-to-body reflected irradiance from each illuminated neighbor (e.g., full/gibbous N31 lighting crescent Ashir's dark side, and Ashir/Telios weakly lighting N31), weighted by neighbor Bond albedo, visible solid angle, and phase angle. Apply directionally and tinted where supported so the flat `DistantNightSideScale` floor can be reduced toward true starlight.
 - [ ] Check that the side of the ship facing the illuminated planet picks up its color. Compare full, half and crescent phases at fixed exposure, then increase distance to check the falloff.
 - [ ] Check the shaded hull, cockpit and night terrain with each source toggled separately. Verify that reflected light fades as the source sets and that switching off planetshine preserves atmospheric fill.
+- [ ] Account for local ground bounce only once when leaving the surface (confirm no jump between `N31Sky.bin` uniform fill and `N31` planetshine across 0–100 km).
 
-**Done when** the direction, color and intensity of reflected light follow the visible sunlit portion of each body without a jump between surface flight and orbit.
+**Done when** the direction, color and intensity of reflected light follow the visible sunlit portion of each body—on vessels, terrain **and** neighboring celestial bodies—without a jump between surface flight and orbit.
 
 ## 4. Extend ship shadows over terrain
 
