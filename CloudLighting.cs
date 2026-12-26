@@ -19,6 +19,7 @@ namespace Radiance
         private UnityEngine.Object _controller;
         private float _nextFind;
         private static readonly int TintFallbackId = Shader.PropertyToID("_TintColor");
+        private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         private int _tintId;
         private bool _resolved, _failed;
 
@@ -28,8 +29,9 @@ namespace Radiance
             public MaterialPropertyBlock Before;
         }
 
-        private readonly List<Saved> _saved = new List<Saved>(6);
-        private readonly Stack<MaterialPropertyBlock> _pool = new Stack<MaterialPropertyBlock>(6);
+        private readonly List<Saved> _saved = new List<Saved>(12);
+        private readonly Stack<MaterialPropertyBlock> _pool = new Stack<MaterialPropertyBlock>(12);
+        private readonly List<Renderer> _renderers = new List<Renderer>(8);
         private readonly MaterialPropertyBlock _draw = new MaterialPropertyBlock();
 
         public CloudLighting(ManualLogSource log) { _log = log; }
@@ -93,22 +95,34 @@ namespace Radiance
             {
                 GameObject go = objs[i];
                 if (!go || !go.activeInHierarchy) continue;
-                var r = go.GetComponent<MeshRenderer>();
-                if (!r || !r.enabled || !r.sharedMaterial) continue;
+                _renderers.Clear();
+                go.GetComponentsInChildren(true, _renderers);
+                for (int j = 0; j < _renderers.Count; j++)
+                {
+                    var r = _renderers[j];
+                    if (!r || !r.enabled || !r.gameObject.activeInHierarchy || !r.sharedMaterial) continue;
+                    var mat = r.sharedMaterial;
+                    bool hasTint = _tintId != 0 && mat.HasProperty(_tintId);
+                    bool hasFallback = mat.HasProperty(TintFallbackId);
+                    bool hasEmissive = mat.HasProperty(EmissiveId);
+                    if (!hasTint && !hasFallback && !hasEmissive) continue;
 
-                var mat = r.sharedMaterial;
-                int id = _tintId != 0 && mat.HasProperty(_tintId) ? _tintId
-                    : mat.HasProperty(TintFallbackId) ? TintFallbackId : 0;
-                if (id == 0) continue;
-
-                var before = _pool.Count > 0 ? _pool.Pop() : new MaterialPropertyBlock();
-                r.GetPropertyBlock(before);
-                r.GetPropertyBlock(_draw);
-                Color c = before.HasColor(id) ? before.GetColor(id) : mat.GetColor(id);
-                _draw.SetColor(id, new Color(c.r * scale.r, c.g * scale.g, c.b * scale.b, c.a));
-                r.SetPropertyBlock(_draw);
-                _saved.Add(new Saved { Renderer = r, Before = before });
+                    var before = _pool.Count > 0 ? _pool.Pop() : new MaterialPropertyBlock();
+                    r.GetPropertyBlock(before);
+                    r.GetPropertyBlock(_draw);
+                    if (hasTint) ScaleColor(_tintId, mat, before, scale);
+                    if (hasFallback && TintFallbackId != _tintId) ScaleColor(TintFallbackId, mat, before, scale);
+                    if (hasEmissive) ScaleColor(EmissiveId, mat, before, scale);
+                    r.SetPropertyBlock(_draw);
+                    _saved.Add(new Saved { Renderer = r, Before = before });
+                }
             }
+        }
+
+        private void ScaleColor(int id, Material mat, MaterialPropertyBlock before, Color scale)
+        {
+            Color c = before.HasColor(id) ? before.GetColor(id) : mat.GetColor(id);
+            _draw.SetColor(id, new Color(c.r * scale.r, c.g * scale.g, c.b * scale.b, c.a));
         }
 
         public void Restore()
