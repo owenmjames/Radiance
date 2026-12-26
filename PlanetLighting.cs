@@ -49,6 +49,10 @@ namespace Radiance
             new Dictionary<Material, Dictionary<string, float>>();
         private readonly Dictionary<Material, Dictionary<string, float>> _matAmbient =
             new Dictionary<Material, Dictionary<string, float>>();
+        private readonly Dictionary<Material, Color> _matTwilight =
+            new Dictionary<Material, Color>();
+        private readonly Dictionary<string, Color> _twilightBaselineByKey =
+            new Dictionary<string, Color>();
         private readonly Dictionary<string, float> _ambientBaselineByKey =
             new Dictionary<string, float>();
         private readonly Dictionary<Shader, string[]> _ambientByShader =
@@ -116,7 +120,7 @@ namespace Radiance
         private float _lastStar = float.NaN, _lastAmbient, _lastNight, _lastShine;
         private bool _dirty = true;
         private float _lastReference, _lastPeak, _lastFalloff, _lastTrim;
-        private bool _lastInverseSquare;
+        private bool _lastInverseSquare, _lastSuppressN31Twilight;
         private int _lastBody;
         private float _refreshAt;
         public bool FalloffClamped { get; private set; }
@@ -318,6 +322,17 @@ namespace Radiance
 
             _matAmbient[m] = ambient;
 
+            if (m.HasProperty("_ColorTwilight") && !_matTwilight.ContainsKey(m))
+            {
+                string tkey = AmbientKey(bodyIndex, m, "_ColorTwilight");
+                if (!_twilightBaselineByKey.TryGetValue(tkey, out Color baseTw))
+                {
+                    baseTw = m.GetColor("_ColorTwilight");
+                    _twilightBaselineByKey[tkey] = baseTw;
+                }
+                _matTwilight[m] = baseTw;
+            }
+
             if (!_loggedProps && baseline.Count > 0)
             {
                 _loggedProps = true;
@@ -445,7 +460,7 @@ namespace Radiance
                           float referenceDistanceM, float stockPeak, bool inverseSquare,
                           float maxFalloff, float trim, bool trace,
                           float ambientFraction, float activeBodyNightFactor,
-                          float shineRatio)
+                          float shineRatio, bool suppressN31Twilight = false)
         {
             int activeBody = g.ActiveIndex;
             if (!_dirty && !trace && activeBody == _lastBody && Time.unscaledTime < _refreshAt
@@ -453,7 +468,8 @@ namespace Radiance
                 && maxFalloff == _lastFalloff && trim == _lastTrim && inverseSquare == _lastInverseSquare
                 && Near(starIntensity, _lastStar)
                 && Near(ambientFraction, _lastAmbient) && Near(activeBodyNightFactor, _lastNight)
-                && Near(shineRatio, _lastShine))
+                && Near(shineRatio, _lastShine)
+                && suppressN31Twilight == _lastSuppressN31Twilight)
             {
                 SkippedFrames++;
                 return;
@@ -472,6 +488,7 @@ namespace Radiance
             _lastAmbient = ambientFraction;
             _lastNight = activeBodyNightFactor;
             _lastShine = shineRatio;
+            _lastSuppressN31Twilight = suppressN31Twilight;
             _dirty = false;
 
             DrivenProperties = 0;
@@ -586,6 +603,18 @@ namespace Radiance
                     }
                 }
 
+                if (_matTwilight.TryGetValue(m, out Color baseTw))
+                {
+                    string code = (entry.BodyIndex >= 0 && bodies != null
+                        && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null)
+                        ? bodies[entry.BodyIndex].bodyName.ToString() : "";
+                    bool zeroTw = (suppressN31Twilight && code == "N31") || code == "ASH";
+                    Color tw = zeroTw ? Color.black : baseTw;
+                    int tid = Id("_ColorTwilight");
+                    if (viaBlock) _block.SetColor(tid, tw);
+                    else m.SetColor(tid, tw);
+                }
+
                 if (viaBlock) entry.Renderer.SetPropertyBlock(_block);
 
                 // The source field too, so the game's own push carries our
@@ -621,6 +650,7 @@ namespace Radiance
             {
                 _matBaseline.Remove(d);
                 _matAmbient.Remove(d);
+                _matTwilight.Remove(d);
             }
         }
 
@@ -663,6 +693,8 @@ namespace Radiance
                     foreach (var p in baseline) _block.SetFloat(p.Key, p.Value);
                     if (_matAmbient.TryGetValue(e.Material, out var amb))
                         foreach (var p in amb) _block.SetFloat(p.Key, p.Value);
+                    if (_matTwilight.TryGetValue(e.Material, out Color tw))
+                        _block.SetColor("_ColorTwilight", tw);
                     e.Renderer.SetPropertyBlock(_block);
                 }
             }
@@ -679,11 +711,19 @@ namespace Radiance
                 foreach (var p in kv.Value) kv.Key.SetFloat(p.Key, p.Value);
             }
 
+            foreach (var kv in _matTwilight)
+            {
+                if (kv.Key == null) continue;
+                kv.Key.SetColor("_ColorTwilight", kv.Value);
+            }
+
             foreach (var kv in _fieldBaseline)
                 if (kv.Key != null) kv.Key.solidPlanetStarLightIntensity = kv.Value;
 
             _matBaseline.Clear();
             _matAmbient.Clear();
+            _matTwilight.Clear();
+            _twilightBaselineByKey.Clear();
             _ambientBaselineByKey.Clear();
             _fieldBaseline.Clear();
             _entries.Clear();

@@ -482,8 +482,8 @@ namespace Radiance
                 "Use the N31 scattering tables through descent, including terrain and the surface sky. Disable for the original orbital handoff.");
             _physicalAir = Config.Bind("Bruneton", "UnifiedN31", true,
                 "Experimental unified radiance path with ContinuousN31. Left Ctrl+Shift+B compares with 0.42.5 for this session.");
-            _globeGlint = Config.Bind("Bruneton", "N31GlobeSpecular", .18f,
-                "Fraction of stock specular color on the unified N31 globe. 0 disables the highlight, 1 preserves it.");
+            _globeGlint = Config.Bind("Bruneton", "N31GlobeSpecular", 0f,
+                "Fraction of stock specular color on the unified N31 globe. 0 disables the highlight (default: avoids SolidPlanetGamma_III's unclamped back-side Phong glare bleeding onto the night side).");
             _airGain = Config.Bind("Bruneton", "ScatteringGain", 1f,
                 "Scale scattered sunlight only (0 to 8). Atmospheric transmission stays independent of exposure.");
             _bloomOn = Config.Bind("Bloom", "Bloom", true,
@@ -1772,7 +1772,8 @@ namespace Radiance
                 _tracePlanets,
                 _distantAmbient.Value * Probe.Scale(Probe.Channel.TerrainAmbient),
                 ActiveBodyNightFactor(),
-                ShineRatio());
+                ShineRatio(),
+                _useBruneton.Value && UnifiedAir && !_stockOverride);
             _tracePlanets = false;
         }
 
