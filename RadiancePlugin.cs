@@ -842,9 +842,10 @@ namespace Radiance
             if (_desktop != null && _desktop.IsScene(__instance))
             {
                 _desktop.Sample(__0,"grader input");
-                float wbWeight = (_desktop._insideAir || _desktop._binding.ActiveBodyName == "N31")
-                    ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.08f, 0.15f, _desktop._model.SunUp))
-                    : 0.5f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.05f, 0.2f, _desktop._model.SunUp));
+                // Adapt uniformly across any sunlit world (including airless Ashir),
+                // fading smoothly to neutral D65 across twilight/night so stars and
+                // airglow keep their natural colors.
+                float wbWeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.08f, 0.15f, _desktop._model.SunUp));
                 _bloom.WhiteBalance(_desktop._norenStar.WhiteBalanceGain(wbWeight));
                 __state=_bloom.PrepareScene(ref __0,__1,_bloomWanted ? _bloomIntensity : 0f,
                     _threshold,_knee,_bloomDownsample,_bloomBlur);

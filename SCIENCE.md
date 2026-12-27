@@ -60,14 +60,21 @@ such.
 
   - **Spectrum & chromatic adaptation:** A `3,350 K` Planck blackbody has
     `440/550/680 nm = {0.433, 1.000, 1.542}` (`R/B = 3.56×`, CIE 1931 linear
-    sRGB `(1.000, 0.551, 0.227)`, Gamma `(1.000, 0.763, 0.510)`). Compare to
-    Earth's `5,772 K` G2V Sun (`{0.976, 1.000, 0.836}`) and the earlier `v5`
+    sRGB `(1.000, 0.551, 0.227)`, Gamma `(1.000, 0.763, 0.510)`). Integrated
+    against CIE photopic `V(λ)`, its bolometric luminous efficacy is
+    **`32.2 lm/W`** (`~43,900 lux` at `1,361 W/m²`) vs Earth's `5,772 K` G2V Sun
+    at **`92.1 lm/W`** (`~125,300 lux`) — **`0.35×` (`−1.51 stops`)** dimmer to
+    human eyes (real M-dwarf TiO/H₂O bands shift this slightly further to
+    `~−1.5` to `−2 stops`). Compare to Earth's G2V curve
+    (`{0.976, 1.000, 0.836}`) and the earlier `v5`
     late-G bake (`{0.88, 1.00, 1.06}`, backed up in
     `backups/rad0502-pre-m32v-lut/`). Because human eyes chromatically adapt
     (white-balance) to the dominant illuminant—a `3,350 K` halogen bulb reads
     warm golden-white in person, while looking strongly orange on a `6,500 K`
-    D65 monitor—`[NorenStar]` exposes `StarSpectrumStrength` (`0..1`) and
-    `StarTemperatureK` for live perceptual tuning.
+    D65 monitor—`[NorenStar]` exposes `StarSpectrumStrength` (`0..1`),
+    `StarTemperatureK`, and `ChromaticAdaptation` (`0.75` default, applied
+    uniformly across daylit worlds including airless Ashir) for live
+    perceptual tuning.
   - **Future bodies:** Per-body Bruneton profiles (e.g., Telios in Milestone 6)
     should share `NOREN_STAR`'s spectrum rather than assuming Earth's G2V curve.
   - **M3.2V `N31` LUT bake stats:** `sunlight = {0.433, 1.00, 1.542}` baked
