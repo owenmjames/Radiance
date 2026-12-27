@@ -67,7 +67,7 @@ Shaded terrain, buildings and spacecraft should pick up light from the same sky 
 
 ## 3. Planetshine from N31, Ashir and Telios
 
-The ambient probe lights ships and stations. Nearby terrain depends on material support. The Ashir flight check below found a gap in that coverage. The opaque N31 globe and both moon globes receive directional light from their neighbours.
+The ambient probe lights ships and stations. Nearby terrain depends on material support. The flight sweeps below measured the separate body lighting contribution. The ambient probe can also light terrain. The opaque N31 globe and both moon globes receive directional light from their neighbours.
 
 - [x] Give each body its own reflectance (`N31 = 0.30`, `ASH = 0.12`, `TOS = 0.25`) with `Planetshine.Albedo` fallback, and stop `GroundOcclusion` from self-occluding the active planet (fixed the zero-change station test at 760 km). Verified live in PR #1.
 - [x] Implement single-bounce illumination between N31, Ashir and Telios. See the [model and limitations](SCIENCE.md#5-planetshine--atmospheric-ambient).
@@ -85,6 +85,14 @@ Start with the terrain mismatch. The limb has a working desktop workaround in `d
 
 **Terrain lighting**
 
+The original sweeps changed `bounce` only. That control filters the body lighting pass and leaves the reflected ambient probe enabled. Identical screenshots under that toggle cannot establish that terrain receives no planetshine. Compare three states at every altitude and solar angle, holding the camera and exposure fixed.
+
+- `shine 1`, `bounce all` for both contributions
+- `shine 1`, `bounce off` for the probe contribution alone
+- `shine 0`, `bounce off` for the baseline
+
+Restore `shine 1` and `bounce all` afterwards. Check for double counting before adding any extra terrain light.
+
 1. Load an Ashir flight and move the ship with the camera so terrain streams. Repeat the sweep above looking straight down. Hold exposure and record the actual scale. At each height, wait for tiles to settle and capture `bounce off`, `bounce N31` and `bounce all`. Record `tiles`, `tileAmbient`, `applied` and `lastAmbient` from `./live.py bounce`.
 2. At 20 km, instrument `Opposition.cs` in `QueueMoon`. Log the landscape shader name, whether the ambient property exists, its material value and any per-batch override. Check the depth mask over the sampled crater. A zero reading currently conflates a missing property with a real zero. The GPU test uses a nonzero floor.
 3. With bounce off, compare `shine 0` and `shine 1` to isolate probe lighting. Trace the scalar through `PlanetLighting.cs` and the actual terrain draw before choosing where to apply RGB. Avoid counting the same light twice.
@@ -95,6 +103,8 @@ Start with the terrain mismatch. The limb has a working desktop workaround in `d
 - The 0.50.2 ship sweep at 0°, −18°, looking straight down, reproduced the weak close-range response. Local captures are under `../live-results/shine0502/telios/` (0.05×, off/N31/all) and `high/` (1×, off/all). Exclude the camera-only 150 km pair in the parent directory.
 - At 1×, full-frame RGB was identical with bounce off and on at 20 and 65 km. The central 400 × 400 mean red increase was 0.047, 0.106, 0.201, 0.470 and 1.908 on an 8-bit scale at 120, 150, 185, 265 and 450 km respectively. The reported scalar stayed near 0.00053 with bounce on.
 - [ ] Instrument both bodies before comparing material inputs. `QueueMoon` updates tile telemetry only for Ashir, so Telios reporting `tiles=False` says nothing about coverage. Both the packet writer and the HLSL tile RGB correction exclude Telios. Log the actual tile mask, globe opacity and material ambient independently through the transition. Test whether the increasing response follows the globe fade or the altitude-dependent night floor.
+
+At 150 km on Telios near longitude +3°, the ship had reached sunlight while the ground below remained in shadow (phase 106.24°, apparent radius 72.07°). At fixed 0.4×, the same 400 × 400 terrain patch at (1800, 800) averaged RGB 48.26/46.31/43.17 with both contributions, 47.94/46.18/43.03 with the probe alone and 36.59/33.94/27.79 with both off. Restoring the probe reproduced the earlier mean. Local frames are `nadir.png`, `nb.png`, `np.png` and `nb2.png` in the Telios capture directory. Repeat deeper in shadow and isolate each reflector in the probe to test for spill from sunlit Telios onto its own terrain.
 
 **Colored night limb**
 
