@@ -101,6 +101,16 @@ namespace Radiance
         internal readonly List<Renderer> ProxyLayers = new List<Renderer>();
         internal Renderer AshirDisk, TeliosDisk;
         internal Renderer DistantN31 { get; private set; }
+        internal Renderer DistantBody(string code)
+        {
+            switch (code)
+            {
+                case "N31": return DistantN31;
+                case "TOS": return TeliosDisk;
+                case "ASH": return AshirDisk;
+                default: return null;
+            }
+        }
         internal Renderer FullScaleSurface { get; private set; }
         private FieldInfo[] _terrainArrays;
         private Type _fullScaleType;
@@ -634,7 +644,7 @@ namespace Radiance
                     string code = (entry.BodyIndex >= 0 && bodies != null
                         && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null)
                         ? bodies[entry.BodyIndex].bodyName.ToString() : "";
-                    bool zeroTw = (suppressN31Twilight && code == "N31") || code == "ASH";
+                    bool zeroTw = (suppressN31Twilight && (code == "N31" || code == "TOS")) || code == "ASH";
                     Color tw = zeroTw ? Color.black : baseTw;
                     int tid = Id("_ColorTwilight");
                     if (viaBlock) _block.SetColor(tid, tw);

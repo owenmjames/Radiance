@@ -123,12 +123,17 @@ float3 globeShine(float3 rgb, float3 n, float mu) {
     return rgb*max(0,1+change/max(denom,1e-6));
 }
 
+cbuffer BodyAtmo : register(b2) {
+    float4 atmoGeom;  // x=bottomKm, y=topKm, z=shellKm (top-bottom), w=H2=(top^2-bottom^2)
+    float4 atmoOpt;   // x=mieG, y=extrapG, z=extrapB, w=airglowScale
+    float4 atmoNight; // x=nightScatterScale, y=unused, z=unused, w=unused
+};
 Texture2D<float4> transmission : register(t2);
 Texture3D<float4> scattering : register(t3);
 float texel(float x,float size) { return (0.5+saturate(x)*(size-1.0))/size; }
 Texture2D<float> airDepth : register(t4);
-static const float bottom=6360, top=6460, shell2=1282000;
 float4 toSpace(float r,float p) {
+    float bottom=atmoGeom.x, top=atmoGeom.y, shell2=atmoGeom.w;
     float rho=sqrt(max(0,(r-bottom)*(r+bottom)));
     float d=sqrt(max(0,p*p+(top-r)*(top+r)))-p;
     float h=sqrt(shell2);
@@ -138,6 +143,7 @@ float4 toSpace(float r,float p) {
 // p is the signed projection of the sample position onto the viewing ray.
 // Both endpoints must use the same half of the scattering table.
 float4 inscatter(float r,float p,float ms,float nu,bool down) {
+    float bottom=atmoGeom.x, top=atmoGeom.y, shell=atmoGeom.z, shell2=atmoGeom.w;
     float h=sqrt(shell2);
     float rho=sqrt(max(0,(r-bottom)*(r+bottom)));
     float d=down ? -p-sqrt(max(0,p*p-rho*rho)) : -p+sqrt(max(0,p*p+(top-r)*(top+r)));
@@ -145,8 +151,8 @@ float4 inscatter(float r,float p,float ms,float nu,bool down) {
     float high=down ? rho : rho+h;
     float u=texel((d-low)/max(.00001,high-low),64);
     float um=down ? .5-.5*u : .5+.5*u;
-    float a=(sqrt(bottom*bottom*ms*ms+shell2)-bottom*ms-100)/(h-100);
-    float A=(sqrt(bottom*bottom*.25+shell2)+bottom*.5-100)/(h-100);
+    float a=(sqrt(bottom*bottom*ms*ms+shell2)-bottom*ms-shell)/(h-shell);
+    float A=(sqrt(bottom*bottom*.25+shell2)+bottom*.5-shell)/(h-shell);
     float us=texel((1-a/A)/(1+a),32);
     float n=(nu+1)*3.5;
     float3 uvw=float3((floor(n)+us)/8,um,texel(rho/h,32));
@@ -154,7 +160,7 @@ float4 inscatter(float r,float p,float ms,float nu,bool down) {
                 scattering.SampleLevel(linearClamp,uvw+float3(.125,0,0),0),frac(n));
 }
 float3 aerosols(float4 s) {
-    return s.rgb*(s.a/max(s.r,1e-6))*float3(1,.451432,.18905);
+    return s.rgb*(s.a/max(s.r,1e-6))*float3(1,atmoOpt.y,atmoOpt.z);
 }
 Texture2D<float4> skyIrradiance : register(t5);
 
@@ -171,6 +177,7 @@ float3 encodeScene(float3 x) {
 // diffuse surface under unit illumination, preserving authored shadows.
 // The sky table already integrates indirect light over the hemisphere.
 void surfaceIllumination(float3 pointKm,float3 star,out float3 direct,out float3 sky) {
+    float bottom=atmoGeom.x, shell=atmoGeom.z;
     float radius=max(bottom,length(pointKm));
     float mu=clamp(dot(pointKm,star)/radius,-1,1);
     float rho=sqrt(max(0,(radius-bottom)*(radius+bottom)));
@@ -178,14 +185,14 @@ void surfaceIllumination(float3 pointKm,float3 star,out float3 direct,out float3
     float disk=smoothstep(horizon-.004675,horizon+.004675,mu);
     direct=toSpace(radius,max(-rho,radius*mu)).rgb*disk;
     sky=skyIrradiance.SampleLevel(linearClamp,
-        float2(texel(.5+.5*mu,64),texel((radius-bottom)/100,16)),0).rgb;
+        float2(texel(.5+.5*mu,64),texel((radius-bottom)/shell,16)),0).rgb;
 
 }
 
 // Stratified night-side airglow for an Earth-analog N2/O2 desert world
 // (amber Na 589 nm / weak OH, muted OI 557.7 nm green, faint outer OI 630 nm red).
 float airglowLayer(float r0,float p0,float dist,float h0,float sig,float secPeak) {
-    float R=6360.0, R0=R+h0, W=2.506628*sig;
+    float R=atmoGeom.x, shell=atmoGeom.z, R0=R+h0, W=2.506628*sig;
     float inv=1.702/sig;
     float b2=max(0,r0*r0-p0*p0);
     float tc=clamp(-p0,0,dist);
@@ -195,20 +202,21 @@ float airglowLayer(float r0,float p0,float dist,float h0,float sig,float secPeak
     float ce=rcp(1+exp(-clamp((he-h0)*inv,-16,16)));
     float cm=rcp(1+exp(-clamp((hm-h0)*inv,-16,16)));
     float sec=rsqrt(max(0,1-b2/(R0*R0))+rcp(secPeak*secPeak));
-    return W*(abs(cs-cm)+abs(ce-cm))*sec*smoothstep(100.0,91.0,hm);
+    return W*(abs(cs-cm)+abs(ce-cm))*sec*smoothstep(shell,shell-9.0,hm);
 }
 float3 nightAirglow(float3 entry,float3 dir,float r0,float p0,float dist,float3 star,float3 tr) {
+    float R=atmoGeom.x, shell=atmoGeom.z;
     float tc=clamp(-p0,0,dist);
     float mu=dot(normalize(entry+tc*dir),star);
     float night=1-smoothstep(-0.16,0.04,mu);
-    float na=airglowLayer(r0,p0,dist,74.0,4.2,48.0);
-    float og=airglowLayer(r0,p0,dist,84.0,3.8,48.0);
-    float or_=airglowLayer(r0,p0,dist,90.5,4.8,42.0);
+    float na=airglowLayer(r0,p0,dist,shell*0.74,4.2,48.0);
+    float og=airglowLayer(r0,p0,dist,shell*0.84,3.8,48.0);
+    float or_=airglowLayer(r0,p0,dist,shell*0.905,4.8,42.0);
     float3 col=float3(0.95,0.56,0.22)*(na*0.42)
               +float3(0.48,0.85,0.42)*(og*0.72)
               +float3(0.88,0.24,0.18)*(or_*0.20);
-    float3 filt=lerp(1,tr,saturate((6428.0-r0)*0.025));
-    return col*(5.5e-8*night)*filt;
+    float3 filt=lerp(1,tr,saturate((R+shell*0.68-r0)*(2.5/shell)));
+    return col*(5.5e-8*atmoOpt.w*night)*filt;
 }
 
 float4 atmosphere(Varying v, out float z, bool unified) {
@@ -217,7 +225,7 @@ float4 atmosphere(Varying v, out float z, bool unified) {
     float3 ray=firstRay.xyz+v.uv.x*across.xyz+v.uv.y*rowStep.xyz;
     float invLength=rsqrt(dot(ray,ray));
     float3 dir=ray*invLength;
-    const float R=6360.0, T=6460.0, H2=(T-R)*(T+R), H=sqrt(H2);
+    float R=atmoGeom.x, T=atmoGeom.y, shellKm=atmoGeom.z, H2=atmoGeom.w, H=sqrt(H2);
     float proj=dot(observer.xyz,dir);
     float3 closest=observer.xyz-proj*dir;
     float disc=T*T-dot(closest,closest);
@@ -252,15 +260,15 @@ float4 atmosphere(Varying v, out float z, bool unified) {
             if(limit<=(unified ? 0 : .035)) return base;
             // Carry terrain depth through the outer boundary. Ease back
             // to the calibrated sphere only for distant terrain in orbit.
-            float orbitFade=smoothstep(102,145,radius-R)*smoothstep(5,40,limit);
+            float orbitFade=smoothstep(shellKm+2,shellKm+45,radius-R)*smoothstep(5,40,limit);
             if (!unified) limit=lerp(limit,segment,orbitFade);
             if (unified && !mid && mode>1 && limit<segment) {
                 // The transparent globe writes depth before it contributes
                 // color. A hit on this outer shell belongs at the optical
                 // surface. Keep closer peaks, aircraft and stations intact.
-                float offset=(mode-1)*100;
+                float offset=(mode-1)*shellKm;
                 float above=length(entry+limit*dir)-R;
-                float shell=1-smoothstep(.25,1.0,abs(above-offset));
+                float shell=1-smoothstep(1.0,3.5,abs(above-offset));
                 limit=lerp(limit,segment,shell*smoothstep(0,1,offset));
             }
             clipped=limit<segment;
@@ -312,7 +320,7 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         tr=path.rgb;
         dustTau=path.a;
     }
-    float g=0.72;
+    float g=atmoOpt.x;
     float phase=0.0596831037*(1+nu*nu);
     float miePhase=phase*2*(1-g*g)/((2+g*g)*pow(max(1+g*g-2*g*nu,.04),1.5));
     if (unified) {
@@ -370,26 +378,22 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         if(view==7) scatter/=3.14159265;
         float3 light=transmitted+scatter;
         if (!mid && (view==0 || view==7 || view==8)) {
-            light+=nightAirglow(entry,dir,r,p,distance,sun.xyz,tr);
+            if (atmoOpt.w > 0) light+=nightAirglow(entry,dir,r,p,distance,sun.xyz,tr);
             // Faint night scatter from terrain ambient & starlight so the lower
             // limb bridges smoothly from lit night terrain into the airglow shell.
-            float muMid=dot(normalize(entry+clamp(-p,0,distance)*dir),sun.xyz);
-            float ambNight=1-smoothstep(-0.16,0.04,muMid);
-            float dustFrac=saturate((1-tr.r)/max(1e-4,1-tr.b))*0.5;
-            float3 nightTint=lerp(float3(0.56,0.64,0.78),float3(0.95,0.62,0.36),dustFrac*0.75);
-            light+=(1-tr)*nightTint*(ambNight*9.5e-6);
+            if (atmoNight.x > 0) {
+                float muMid=dot(normalize(entry+clamp(-p,0,distance)*dir),sun.xyz);
+                float ambNight=1-smoothstep(-0.16,0.04,muMid);
+                float dustFrac=saturate((1-tr.r)/max(1e-4,1-tr.b))*0.5;
+                float3 nightTint=lerp(float3(0.56,0.64,0.78),float3(0.95,0.62,0.36),dustFrac*0.75);
+                light+=(1-tr)*nightTint*(ambNight*9.5e-6*atmoNight.x);
+            }
         }
         float3 result=encodeScene(max(0,light))*gain;
-        // Compress bright opaque Mid surfaces before bloom and metering.
-        // A common RGB multiplier keeps painted panels and trim in proportion.
-        // Far terrain, sky, diagnostics and the later transparent pass bypass it.
-        if (mid && view==0) {
-            float local=smoothstep(0,.15,ms)*(1-smoothstep(12,45,radius-R));
-            float peak=max(result.r,max(result.g,result.b));
-            float excess=max(0,peak-.62);
-            float trim=excess*excess/(.48+excess);
-            result*=1-local*trim/max(peak,1e-5);
-        }
+        // Let both Mid and Far carry their true HDR radiance into shoulder()
+        // so the ship and near terrain roll off identically to Far terrain and
+        // sky (avoiding the asymptotic 1.10 cap that made an overexposed ship
+        // render flat cream-tan against pure white).
         return float4(min(result,65504),base.a);
     }
     // The original globe is already graded for a warm star. Give molecular

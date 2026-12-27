@@ -28,7 +28,7 @@ for name in sorted(os.listdir(src_dir)):
         continue
     text = io.open(os.path.join(src_dir, name), encoding="utf-8").read()
     for section, key, default in re.findall(
-            r'Config\.Bind\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*([^,]+?),', text, re.S):
+            r'[Cc]onfig\.Bind\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*([^,]+?),', text, re.S):
         d = default.strip().rstrip("f")
         d = d.replace("new KeyboardShortcut(KeyCode.", "").rstrip(")")
         defined[(section, key)] = d

@@ -7,7 +7,7 @@ typedef struct Orbit {
     ID3D11DeviceContext *dc,*immediate;
     ID3D11VertexShader *vs;
     ID3D11PixelShader *ps,*unified;
-    ID3D11Buffer *params;
+    ID3D11Buffer *params, *bodyAtmo;
     ID3D11SamplerState *sampler;
     ID3D11ShaderResourceView *view,*tr,*scatter,*sky,*depthView,*albedoView;
     ID3D11Texture2D *albedoSource,*albedoCopy;
@@ -37,7 +37,7 @@ API HRESULT OrbitReload(Orbit *o, const unsigned char *code, int bytes) {
 API void OrbitRelease(Orbit *o) {
     if(!o || InterlockedDecrement(&o->refs)) return;
     OrbitRelease(o->terrain);
-    DROP(o->world); DROP(o->copy); DROP(o->vs); DROP(o->ps); DROP(o->unified); DROP(o->params);
+    DROP(o->world); DROP(o->copy); DROP(o->vs); DROP(o->ps); DROP(o->unified); DROP(o->params); DROP(o->bodyAtmo);
     DROP(o->sampler); DROP(o->view); DROP(o->tr); DROP(o->sky); DROP(o->scatter); DROP(o->target);
     DROP(o->depthSource); DROP(o->depthCopy); DROP(o->depthView);
     DROP(o->albedoSource); DROP(o->albedoCopy); DROP(o->albedoView);
@@ -107,6 +107,10 @@ static HRESULT orbitSetup(Orbit *o, ID3D11Device *dev, const unsigned char *tabl
     TRY(ID3D11Device_CreatePixelShader(dev,unifiedPS,sizeof unifiedPS,NULL,&o->unified));
     D3D11_BUFFER_DESC bd={.ByteWidth=160,.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_CONSTANT_BUFFER};
     TRY(ID3D11Device_CreateBuffer(dev,&bd,NULL,&o->params));
+    const float defaultAtmo[12]={6360.f,6460.f,100.f,1282000.f, 0.72f,0.451432f,0.18905f,1.f, 1.f,0.f,0.f,0.f};
+    D3D11_BUFFER_DESC ab={.ByteWidth=48,.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_CONSTANT_BUFFER};
+    D3D11_SUBRESOURCE_DATA atmoInit={defaultAtmo,0,0};
+    TRY(ID3D11Device_CreateBuffer(dev,&ab,&atmoInit,&o->bodyAtmo));
     D3D11_SAMPLER_DESC sd={.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
         .AddressU=D3D11_TEXTURE_ADDRESS_CLAMP,.AddressV=D3D11_TEXTURE_ADDRESS_CLAMP,
         .AddressW=D3D11_TEXTURE_ADDRESS_CLAMP,.ComparisonFunc=D3D11_COMPARISON_NEVER,.MaxAnisotropy=1};
@@ -203,6 +207,20 @@ API HRESULT MoonNewAlbedo(ID3D11Texture2D *tex,IUnknown *depth,IUnknown *terrain
     }
     return hr;
 }
+API HRESULT OrbitSetAtmo(Orbit *o,const float *vals) {
+    if(!o || !vals) return E_INVALIDARG;
+    ID3D11Device *dev=NULL;
+    ID3D11Texture2D_GetDevice(o->world,&dev);
+    D3D11_BUFFER_DESC ab={.ByteWidth=48,.Usage=D3D11_USAGE_IMMUTABLE,.BindFlags=D3D11_BIND_CONSTANT_BUFFER};
+    D3D11_SUBRESOURCE_DATA init={vals,0,0};
+    ID3D11Buffer *next=NULL;
+    HRESULT hr=ID3D11Device_CreateBuffer(dev,&ab,&init,&next);
+    DROP(dev);
+    if(FAILED(hr)) return hr;
+    DROP(o->bodyAtmo);
+    o->bodyAtmo=next;
+    return S_OK;
+}
 API LONG OrbitStatus(Orbit *o) {return __atomic_load_n(&o->error,__ATOMIC_ACQUIRE);}
 API OrbitFrame *OrbitQueue40(Orbit *o,const float *data) {
     OrbitFrame *f=HeapAlloc(GetProcessHeap(),0,sizeof *f);
@@ -227,7 +245,8 @@ static void orbitDraw(int unused,OrbitFrame *f) {
     ID3D11DeviceContext_IASetPrimitiveTopology(dc,D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11DeviceContext_VSSetShader(dc,o->vs,NULL,0);
     ID3D11DeviceContext_PSSetShader(dc,f->program,NULL,0);
-    ID3D11DeviceContext_PSSetConstantBuffers(dc,1,1,&o->params);
+    ID3D11Buffer *cbs[]={o->params, o->bodyAtmo};
+    ID3D11DeviceContext_PSSetConstantBuffers(dc,1,2,cbs);
     ID3D11DeviceContext_PSSetSamplers(dc,0,1,&o->sampler);
     int mode=(int)(f->data[19]+.5f);
     Orbit *mask=(mode==65 || mode==193) ? o->terrain : NULL;

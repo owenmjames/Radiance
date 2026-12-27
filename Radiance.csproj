@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="Bruneton/N31.bin;Bruneton/N31Sky.bin;Bruneton/Bruneton-LICENSE.txt" TargetPath="RadianceBloom/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Bruneton/N31.bin;Bruneton/N31Sky.bin;Bruneton/Telios.bin;Bruneton/TeliosSky.bin;Bruneton/Bruneton-LICENSE.txt" TargetPath="RadianceBloom/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Shaders/RadianceBloom.dll" TargetPath="RadianceBloom/RadianceBloom.dll" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="BepInEx">
       <HintPath>$(GameDir)/BepInEx/core/BepInEx.dll</HintPath>

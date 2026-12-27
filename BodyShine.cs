@@ -107,7 +107,7 @@ namespace Radiance
             _tosShine=_model.ForBody(_binding,"TOS",gain,colour,_shineSource);
         }
 
-        private void WriteShine(float[] data,BodyShine shine,Renderer body)
+        private void WriteShine(float[] data,BodyShine shine,Renderer body,string bodyCode=null)
         {
             Array.Clear(data,20,FrameFloats-20);
             if (!shine.Active || !body || !body.sharedMaterial || !body.sharedMaterial.HasProperty(SurfaceAmbient)) return;
@@ -115,7 +115,8 @@ namespace Radiance
             body.GetPropertyBlock(_shineBlock);
             float ambient=_shineBlock.HasFloat(SurfaceAmbient) ? _shineBlock.GetFloat(SurfaceAmbient)
                 : body.sharedMaterial.GetFloat(SurfaceAmbient);
-            if (data==_airData) _n31Ambient=ambient;
+            if (bodyCode=="N31" || data==_airData) _n31Ambient=ambient;
+            else if (bodyCode=="TOS") _tosAmbient=ambient;
             else if (data[3]==-1) _ashAmbient=ambient;
             else _tosAmbient=ambient;
             shine.A.Write(data,20);

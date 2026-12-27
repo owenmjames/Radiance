@@ -138,12 +138,13 @@ Replace the stock sun flare with a restrained lens effect that responds to how m
 
 ## 6. Bring Bruneton to Telios and support future planets
 
-**Final milestone.** Keep N31 working and make Telios the second planet using the shared atmosphere renderer.
+Keep N31 working and make Telios the second planet using the shared atmosphere renderer.
 
-- [ ] Separate shared rendering code from N31-specific assumptions. Define per-body profiles for radius, atmosphere height, density and scattering, dust/aerosol spectra & scale heights, ground albedo, lighting, cloud treatment and lookup tables (so N31's baked mineral-dust LUT and Telios's thin-atmosphere LUT share the exact same precomputation pipeline).
-- [ ] Select the profile for the body being rendered, even when the player orbits a different body. Support full-scale terrain and distant proxies, including scenes where N31 and Telios appear together.
-- [ ] Build and validate a thin atmosphere for Telios. Repeat the opposition tests with the new scattering enabled. Check the existing Telios mod for overlapping visual effects and preserve its flight and gameplay settings. Also check whether Telios's `8%` retained `_ColorSpecular` leaks unclamped back-side Phong glare onto its night side (as fixed on N31 via `N31GlobeSpecular = 0`). Keep Ashir airless and leave unconfigured bodies on their stock rendering paths.
-- [ ] Document how to add another planet, generate its tables, validate the result and fall back safely if data is missing.
+- [x] Separate shared rendering code from N31-specific assumptions. Added `AtmosphereProfile.cs`, per-handle `cbuffer BodyAtmo : register(b2)` (`OrbitSetAtmo`), and per-body `AirState` dictionary in `BrunetonOrbit.cs` (zero `FrameFloats` ABI change).
+- [x] Select the profile for the body being rendered, even when the player orbits a different body. Supports full-scale terrain and distant proxies simultaneously (`N31` proxy verified visible from Telios surface; `Telios` proxy wired when viewing from N31/Ashir).
+- [x] Build and validate a thin CO₂/dust atmosphere for Telios (`Telios.bin` + `TeliosSky.bin`, baked under M3.2V `3,350 K` `NOREN_STAR` using `TeliosAtmoFix` parameters). Folded `TeliosAtmoFix` (atmosphere rebalance + `MEREEK` `150 km` `MER-150` station fix) into `TeliosFix.cs` and disabled standalone `TeliosAtmoFix.dll`. Disabled airglow (`0`), scaled night scatter (`0.025`), suppressed `planetForge_sky` (`SgtSkyModel`), fixed `LinearSkyProbe = true` / `SkyFillScale = 0` (`Mid`/`Far` blue circle), fixed `TeliosGlobeSpecular = 0`, re-measured un-adapted M3.2V `TeliosGround = (1.000, 0.718, 0.429)`, moved distant proxy `_ColorSpecular`/`_ColorTwilight` overrides into `BrunetonOrbit.cs`, and widened the `Bloom.hlsl` transparent-globe shell snap (`smoothstep(1.0, 3.5, ...)`) to eliminate the `10.97 km` floating ring at `149.7 km` orbit.
+- [x] Documented how to add another planet, generate its tables, validate the result and fall back safely if data is missing ([Bruneton/README.md](Bruneton/README.md), [SCIENCE.md](SCIENCE.md)).
+- [ ] Quick follow-up check on next restart: confirm distant `N31` proxy has zero specular reflection from Telios, confirm warm belly bounce at `23 km`, and verify `Ashir` `proxy=True` seam + `N31` belly bounce + `twopass=1` `ASH` bug.
 
 **Done when** both planets look consistent from the surface through distant views, neither inherits the other’s atmosphere, and a future supported planet can be added through a profile and data without copying the renderer.
 

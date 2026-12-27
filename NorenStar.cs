@@ -83,7 +83,7 @@ namespace Radiance
                 "3350 K = M3.2V, 4600 K = K4V, 5772 K = Earth Sun (G2V). Set 0 to keep stock light color.");
             SpectrumStrength = config.Bind("NorenStar", "StarSpectrumStrength", 1.0f,
                 "0..1 blend from stock star color (0) toward the blackbody spectrum at StarTemperatureK (1).");
-            ChromaticAdaptation = config.Bind("NorenStar", "ChromaticAdaptation", 0.5f,
+            ChromaticAdaptation = config.Bind("NorenStar", "ChromaticAdaptation", 0.75f,
                 "0..1 eye/camera von Kries white-balance adaptation from D65 toward StarTemperatureK. " +
                 "Applied strictly before the UI layer in HDR daylight and fades cleanly back to neutral in space/night.");
         }

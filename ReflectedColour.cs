@@ -28,11 +28,13 @@ namespace Radiance
         // Measured sunlit surface hues in Gamma space (max=1), replacing the
         // game's inert vb ambientGroundColorDay table which stores the same
         // saturated amber (1.000, 0.66, 0.23) placeholder for N31, ASH and TOS.
-        // ASH and TOS measured on sunlit noon disks (50-2000 km); N31 measured
-        // on sunlit low-altitude M3.2V desert terrain (adapt=0.0, sRGB=(1.000,0.702,0.493)).
+        // N31 and TOS measured under un-adapted M3.2V 3350 K sunlight (wb=0.0;
+        // TOS inverted from SgtSky-hidden wb=0.5 terrain [1.000,0.801,0.619],
+        // fixing the cyan-blue belly bounce on Telios under wb=0.5).
+        // ASH pending M3.2V re-measurement.
         private static readonly Color N31Ground = new Color(1.000f, 0.702f, 0.493f, 1f);
         private static readonly Color AshirGround = new Color(1.000f, 0.804f, 0.557f, 1f);
-        private static readonly Color TeliosGround = new Color(1.000f, 0.928f, 0.709f, 1f);
+        private static readonly Color TeliosGround = new Color(1.000f, 0.718f, 0.429f, 1f);
 
         internal static Color BodyGround(string code, Color fallback)
         {
