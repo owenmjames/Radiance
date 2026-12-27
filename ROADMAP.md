@@ -79,6 +79,23 @@ The ambient probe lights ships and stations. Nearby terrain depends on material 
 
 **Done when** the direction, color and intensity of reflected light follow the visible sunlit portion of each body—on vessels, terrain **and** neighboring celestial bodies—without a jump between surface flight and orbit.
 
+### Ashir debugging plan
+
+Start with the terrain mismatch. The limb has a working desktop workaround in `d2e1bcc`. Local reference captures are in `../live-results/shine0502/` outside Git.
+
+**Terrain lighting**
+
+1. Load an Ashir flight and move the ship with the camera so terrain streams. Repeat the sweep above looking straight down. Hold exposure and record the actual scale. At each height, wait for tiles to settle and capture `bounce off`, `bounce N31` and `bounce all`. Record `tiles`, `tileAmbient`, `applied` and `lastAmbient` from `./live.py bounce`.
+2. At 20 km, instrument `Opposition.cs` in `QueueMoon`. Log the landscape shader name, whether the ambient property exists, its material value and any per-batch override. Check the depth mask over the sampled crater. A zero reading currently conflates a missing property with a real zero. The GPU test uses a nonzero floor.
+3. With bounce off, compare `shine 0` and `shine 1` to isolate probe lighting. Trace the scalar through `PlanetLighting.cs` and the actual terrain draw before choosing where to apply RGB. Avoid counting the same light twice.
+4. Repeat in both directions with extra samples around 200 km. Compare the on/off RGB difference over the same crater at matched framing. Check for a step in brightness or hue as tile coverage changes and verify that disabling bounce restores the original terrain.
+
+**Colored night limb**
+
+1. Reproduce with `./live.py goto ASH 0 -117 300 270 -34` at exposure scale 0.0425. Compare with `nightprev.png` and `nightfixed.png`. Use longitude 106 for the sunlit control. The line survived bounce off and a pass-through shader. Disabling the whole regolith path removed it.
+2. In a diagnostic build, bypass only the outlier filter. Toggle the early render queue, specular override and twilight override individually in `MoonLight.Apply`. Inspect the same edge pixel in HDR and depth before and after each draw, ahead of bloom. Identify the first draw producing the spike.
+3. Fix that draw if possible. Retire the 12-pixel workaround only after checking dark and sunlit limbs at multiple resolutions, in motion and in both VR eyes. Confirm stars, foreground silhouettes and the real crescent remain intact.
+
 ## 4. Extend ship shadows over terrain
 
 The Ashir descent recording (`Screencast From 2026-12-26 11-45-29.mp4`, 00:29–00:37) shows a distinct ship shadow close to the ground around 00:33. Its disappearance farther out needs diagnosis. Track this separately from the opposition effect.
