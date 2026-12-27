@@ -81,7 +81,7 @@ namespace Radiance
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
             _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all"; _nextPlanetApply=0;
-            _norenStar.ResetLive();
+            _norenStar.ResetLive(); _liveSkyExp=null;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
             if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
@@ -256,6 +256,7 @@ namespace Radiance
                     case "twopass": _twoPassMoon=Number(arg,0,1)>.5f; break;
                     case "glint": _liveGlint=Number(arg,0,1); break;
                     case "tosglint": _liveTosGlint=Number(arg,0,1); break;
+                    case "skyexp": _liveSkyExp=Number(arg,1,6); break;
                     case "scatter": _liveScatter=Number(arg,0,8); break;
                     case "view":
                         if(!UnifiedAir || _stockOverride || _airFrame<Time.frameCount-1)

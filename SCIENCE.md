@@ -214,6 +214,20 @@ such.
   `1×` amplifies quantization, lifts night skybox/cloud artifacts, and
   exaggerates reddened-starfield bands. Stars share the same exposure ceiling as
   planets, terrain, and spacecraft.
+- **Physical skybox-to-daylight dynamic range (`SkyboxContrastExponent = 3`):**
+  Real sunlit white diffuse surfaces (`~31,831 cd/m²` at `100,000 lux`) and
+  thin Martian zenith sky (`~10–100 cd/m²`) outshine the Milky Way
+  (`~0.0003–0.002 cd/m²`) by `~10⁴–10⁷×` (`13–23 stops`). Because `Skybox2_10`
+  is authored at `~0.25` sRGB so it is visible at `gain = 1`, scaling its
+  `_Exposure` linearly by `_renderScale` leaves the Milky Way at only `~1:800`
+  of `StarIntensity = 200` (and roughly `1:1–1:5` of Telios's thin zenith haze
+  when pitched up at `scale ≈ 0.10`). Applying `pow(skyScale, 3.0)` leaves
+  night-adapted space (`scale = 1.0`) unchanged (`1.0×`), smoothly fades stars
+  through twilight (`scale = 0.5 → 0.125×`), drops Telios zenith skybox leakage
+  to `~0.001×` (`< 0.1 / 255`), and reaches `10⁻⁶` (`~20 stops`) in broad
+  daylight (`scale = 0.01`). *Approximation:* a smooth compression curve
+  bridging LDR-authored night assets and real daytime dynamic range; tune live
+  with `live.py skyexp <1..6>`.
 - **Daylight metering:** Caps the influence of small specular/hull highlights
   relative to the 70th–90th percentile surround band (`AdaptiveMeter.cs`),
   fading out above 12–45 model km and at low sun.

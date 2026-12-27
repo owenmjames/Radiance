@@ -85,6 +85,8 @@ namespace Radiance
         private ConfigEntry<float> _atmosphereFloor;
         private ConfigEntry<string> _planetProperties;
         private ConfigEntry<bool> _preExposure, _skyboxPreExposure;
+        private ConfigEntry<float> _skyboxContrastExp;
+        private float? _liveSkyExp;
         private ConfigEntry<float> _renderReference;
         private ConfigEntry<int> _meterInterval, _meterResolution;
         private ConfigEntry<float> _meterSmoothing, _meterDeadband;
@@ -474,6 +476,11 @@ namespace Radiance
                 "Scale the skybox's _Exposure by the same gain. Without it the starfield " +
                 "stays at full brightness while everything else stops down, and daylight " +
                 "never gets a black sky.");
+            _skyboxContrastExp = Config.Bind("Exposure", "SkyboxContrastExponent", 3f,
+                "Maps Radiance's compressed exposure gain to the true physical luminance gap " +
+                "between daylight/zenith scattering and the Milky Way (1.0=linear, 3.0=~10^-6 at " +
+                "scale=0.01 so the skybox vanishes behind thin Telios daylight while remaining " +
+                "1.0x at night scale=1.0).");
 
             _enableHDR = Config.Bind("Exposure", "EnableHDR", false,
                 "Experimental desktop D3D11 floating scene stack and highlight compression before grading. Left Ctrl+F8 toggles for this session.");
@@ -1962,7 +1969,9 @@ namespace Radiance
             _starBoost=_nightVision.Step(_exposure.UsingMeasured?_darkFraction:0f,
                 open,sun,Time.deltaTime,_starStops.Value);
             float skyScale=SkyAdaptation.LimitedGain(_renderScale,SceneCeiling,_starBoost);
-            sky.SetFloat("_Exposure",baseExposure*skyScale*Probe.Scale(Probe.Channel.Skybox));
+            float exp=Mathf.Clamp(_liveSkyExp ?? _skyboxContrastExp.Value,1f,6f);
+            float physScale=skyScale<1f ? Mathf.Pow(skyScale,exp) : skyScale;
+            sky.SetFloat("_Exposure",baseExposure*physScale*Probe.Scale(Probe.Channel.Skybox));
         }
 
         // The stock probe is the skybox convolved to SH -- and the game
