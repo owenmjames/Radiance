@@ -219,7 +219,7 @@ namespace Radiance
                         return;
                     }
                     case "solar":
-                        Reply($"OK solar={_solarStatus} active={_replacingSun} queued={_diskQueued} distanceM={_model.StarDistance:G7} screen={_solarScreen}");
+                        Reply($"OK solar={_solarStatus} active={Time.frameCount-_lastSolarFrame<=1} source={_solarSource} distanceM={_solarDistance:G7} screen={_lastSolarScreen}");
                         return;
                     case "star":
                         Reply("OK "+_norenStar.Summary(_binding));

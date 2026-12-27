@@ -153,7 +153,24 @@ void mainCRTStartup(void) {
            SAMPLE(310,256,0)!=0 || SAMPLE(310,256,3)!=0x3c00 ||
            SAMPLE(330,256,3)!=0x3c00 || OrbitStatus(body)!=1) ExitProcess(93);
         ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+        // Looking upward puts Noren below centre. Unity displays smaller
+        // texture row numbers lower on the screen in the desktop HDR stack.
+        disk[1]=-.24253563f; disk[2]=.9701425f; disk[3]=.04f;
+        for(int y=0;y<512;y++) for(int x=0;x<512;x++)
+            for(int c=0;c<4;c++) pixels[y][x][c]=c==3 ? 0x3c00 : 0;
+        ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+        drawDisk(0,OrbitQueue40(body,disk));
+        float optics[8]={0,-.25f,.04f,10,1,0,0,1};
+        void *frame=SolarQueue(tex,optics);
+        if(!frame) ExitProcess(94);
+        render((1<<28)|(1<<29)|(1<<24)|(1<<26),(ID3D11Texture2D*)frame);
+        ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+        CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+        if(SAMPLE(256,128,0)<0x3b00 || SAMPLE(290,128,0)<=SAMPLE(290,384,0) ||
+           SAMPLE(290,128,0)==0 || SAMPLE(256,384,0)>=0x3800) ExitProcess(95);
+        ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
         OrbitRelease(body);
+        printf("solar off-centre tracking passed\n");
         printf("solar sphere and foreground depth passed\n");fflush(NULL);
     }
     if(GetEnvironmentVariableA("RADIANCE_OPTICS_ONLY",NULL,0)) ExitProcess(0);

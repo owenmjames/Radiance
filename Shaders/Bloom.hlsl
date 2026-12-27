@@ -72,6 +72,9 @@ float4 combine(Varying v) : SV_Target {
 // roll channels independently into white so a hot highlight can desaturate.
 Texture2D<float4> scene : register(t1);
 Texture2D<float4> solarFlux : register(t2);
+// Unity's desktop HDR textures start at the bottom of the visible image,
+// matching firstRay and rowStep in the atmosphere pass. Positive camera
+// Y advances texture rows in the disk, meter and flare passes alike.
 // One pixel per frame. Integrate tagged photosphere samples after all
 // camera layers and atmosphere passes. An opaque foreground pixel has no
 // tag, regardless of how brightly it is lit. No history or CPU readback.
@@ -88,7 +91,7 @@ float4 solarMeter(Varying v) : SV_Target {
         float r=ratio*sqrt((i+.5)/1024.);
         float3 ray=centre*sqrt(saturate(1-r*r))+r*(cos(a)*right+sin(a)*up);
         if(ray.z<=0) continue;
-        float2 uv=.5+ray.xy*(optics.w/ray.z)*float2((float)h/w,-1);
+        float2 uv=.5+ray.xy*(optics.w/ray.z)*float2((float)h/w,1);
         if(any(uv<0)||any(uv>=1)) continue;
         float4 c=scene.Load(int3(uv*float2(w,h),0));
         if(c.a<0) sum+=pow(saturate(c.rgb/disk.w),2.2)*saturate(-c.a);
@@ -110,7 +113,7 @@ float4 shoulder(Varying v) : SV_Target {
     if(disk.z>0) {
         uint w,h;
         scene.GetDimensions(w,h);
-        float2 p=(v.uv-.5)*float2((float)w/h,-1);
+        float2 p=(v.uv-.5)*float2((float)w/h,1);
         float3 flux=solarFlux.Load(int3(0,0,0)).rgb;
         if(any(flux>0)) {
             float3 flare=solarFlare(p,disk.xy,disk.z,flux,optics.x,optics.y,optics.z);
@@ -574,7 +577,7 @@ float4 orbitPS(Varying v, out float z : SV_Depth) : SV_Target {
     if(rowStep.w==204) {
         // Analytic sphere at infinity. Reversed depth zero passes only
         // untouched sky. Keep RGB and the signed tag in the FP16 target.
-        float3 ray=normalize(float3((v.uv-.5)*float2(firstRay.x,-1),firstRay.y));
+        float3 ray=normalize(float3((v.uv-.5)*float2(firstRay.x,1),firstRay.y));
         float3 impact=cross(ray,observer.xyz);
         clip(min(dot(ray,observer.xyz),observer.w*observer.w-dot(impact,impact)));
         z=0;

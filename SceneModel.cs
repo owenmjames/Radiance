@@ -162,6 +162,21 @@ namespace Radiance
             if (_apparentSize == null) _apparentSize = CompareApparentSize;
             _candidates.Sort(_apparentSize);
 
+            // Noren has a physical transform even when its body properties
+            // omit a usable terrain radius. In stellar gravity this transform
+            // follows planetRoot at the floating origin.
+            var locations=g.Locations;
+            if(locations!=null && locations.Length>NorenStar.StarIndex && locations[NorenStar.StarIndex]) {
+                Vector3 position=locations[NorenStar.StarIndex].transform.position;
+                float distance=(position-CameraPos).magnitude;
+                if(distance>1 && !float.IsInfinity(distance)) {
+                    StarPosition=position;
+                    StarDistance=distance;
+                    StarBodyName="NOREN_STAR";
+                    return;
+                }
+            }
+
             foreach (var star in _candidates)
             {
                 if (!star.IsStar) continue;

@@ -11,7 +11,10 @@ namespace Radiance
         private ConfigEntry<float> _solarGlare, _solarGhosts, _solarRays;
         private IntPtr _solarState;
         private readonly float[] _diskParams=new float[40];
-        private string _solarStatus="waiting";
+        private string _solarStatus="waiting", _solarSource;
+        private double _solarDistance;
+        private int _lastSolarFrame=-10;
+        private Vector4 _lastSolarScreen;
         private CommandBuffer _sunDraw;
         private readonly Renderer[] _stockSolar = new Renderer[3];
         private readonly bool[] _solarHidden = new bool[3];
@@ -79,8 +82,26 @@ namespace Radiance
                 // Only the physical distance determines the angular radius.
                 var direction=_binding.StarDirection.normalized;
                 double radius=StellarDisk.Radius(_norenStar.EffectiveTempK);
-                double distance=_model.StarDistance;
-                if(!(distance>radius)) distance=StellarDisk.ReferenceDistance;
+                Vector3 eye=_far.transform.position;
+                int body=_binding.ActiveIndex;
+                if(_survey.HasValue && _posed) {
+                    var pose=_survey.Value;
+                    body=pose.body;
+                    var locations=_binding.Locations;
+                    if(locations!=null && body>=0 && body<locations.Length && locations[body])
+                        eye=locations[body].transform.position+pose.offset;
+                }
+                double distance=_model.StarDistance>0 ? (_model.StarPosition-eye).magnitude : 0;
+                _solarSource="transform";
+                if(!(distance>radius) && body==NorenStar.StarIndex && _binding.Planet) {
+                    distance=(_binding.Planet.transform.position-eye).magnitude;
+                    _solarSource="root";
+                }
+                if(!(distance>radius)) {
+                    distance=_norenStar.OrbitDistance(_binding,body);
+                    _solarSource="orbit";
+                }
+                _solarDistance=distance;
                 if(!(radius>0 && distance>radius) || direction.sqrMagnitude<.9f) {
                     SolarFallback("invalid stellar geometry"); return;
                 }
@@ -113,6 +134,8 @@ namespace Radiance
                         Mathf.Clamp(_solarRays.Value,0,3),focal);
                 }
                 _solarStatus=status==1 ? "drawn" : "ready";
+                _lastSolarScreen=_solarScreen;
+                _lastSolarFrame=Time.frameCount;
                 _solarRatio=ratio;
                 if (!_solarReported) {
                     Logger.LogInfo($"Noren solar optics active at {_norenStar.EffectiveTempK:F0} K, diameter {2*Mathf.Asin(ratio)*Mathf.Rad2Deg:F3} degrees.");

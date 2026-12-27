@@ -21,7 +21,22 @@ namespace Radiance
         private const double AU = 1.495978707e11;
         private const double N31SemiMajorM = StellarDisk.ReferenceDistance;
         private const double SecondsPerDay = 86400.0;
-        private const int StarIndex = 3;
+        internal const int StarIndex = 3;
+
+        // A temporary missing transform may occur during scene changes.
+        // Follow moons to their parent rather than using the moon's orbit.
+        internal double OrbitDistance(GameBinding binding, int index)
+        {
+            if(!Resolve(binding)) return 0;
+            var data=_fBodyData.GetValue(_model) as StarSystemData_Body[];
+            for(int i=0;data!=null && i<data.Length;i++) {
+                if(index<0 || index>=data.Length || index==StarIndex || !data[index]) break;
+                var body=data[index];
+                index=body.orbitingAroundThisBodyIndex;
+                if(index==StarIndex) return body.orbitRadius_mioKm*1e9;
+            }
+            return 0;
+        }
 
         public ConfigEntry<bool> Enabled;
         public ConfigEntry<bool> OverrideOrbits;

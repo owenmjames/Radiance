@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.51.1")]
+    [BepInPlugin(Guid, "Radiance", "0.51.2")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -648,7 +648,7 @@ namespace Radiance
             _vrBias = Config.Bind("Exposure", "CockpitVREVBias", _evBias.Value,
                 "Independent cockpit VR exposure bias in stops. F1 brightens and F2 darkens while flying in VR.");
             _bias = _evBias.Value;
-            Logger.LogInfo($"Radiance 0.51.1 loading. {_brighterKey.Value}/{_darkerKey.Value} " +
+            Logger.LogInfo($"Radiance 0.51.2 loading. {_brighterKey.Value}/{_darkerKey.Value} " +
                            $"adjust exposure, {_toggleOverlayKey.Value} toggles the overlay, " +
                            $"{_dumpKey.Value} dumps the model.");
             StartCoroutine(BringUp());
@@ -1757,6 +1757,7 @@ namespace Radiance
             if (_referenceDistanceKm.Value > 0f)
                 return Mathf.Max(1f, _referenceDistanceKm.Value * 1000f);
 
+            if (_norenStar.Active) return (float)StellarDisk.ReferenceDistance;
             if (_autoReferenceM > 0f) return _autoReferenceM;
 
             GameObject[] real = _binding.Locations;
@@ -2247,7 +2248,7 @@ namespace Radiance
             BodyReport top = _model.Reports.Count > 0 ? _model.Reports[0] : default(BodyReport);
 
             _overlayText =
-                $"RADIANCE 0.51.1 armed={_armed}  ambient={(_driveAmbient ? "on" : "OFF")}" +
+                $"RADIANCE 0.51.2 armed={_armed}  ambient={(_driveAmbient ? "on" : "OFF")}" +
                 $"{_conflictNote}  " +
                 $"exposure={(_graderPatched && _autoExposure.Value ? "on" : "off")}\n" +
                 $"star  sun01={_binding.Sun01:F2}  eclipse={_model.EclipseFactor:F2}  " +
@@ -2427,7 +2428,7 @@ namespace Radiance
 
         private void Dump()
         {
-            Logger.LogInfo("=========== RADIANCE 0.51.1 MODEL ===========");
+            Logger.LogInfo("=========== RADIANCE 0.51.2 MODEL ===========");
             Logger.LogInfo($"armed={_armed} ambientAdapter={_driveAmbient} " +
                            $"eclipseAdapter={(_starPatched && _applyEclipse.Value)}");
             Logger.LogInfo($"types: sun={Name(_binding.SunType)} atmo={Name(_binding.AtmoType)} " +
