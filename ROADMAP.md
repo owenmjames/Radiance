@@ -143,7 +143,12 @@ Replace the stock sun flare with a restrained lens effect that responds to how m
 
 **Done when** both planets look consistent from the surface through distant views, neither inherits the other’s atmosphere, and a future supported planet can be added through a profile and data without copying the renderer.
 
-## 7. Night-side outpost and base lights across all worlds
+## 7. Remove the radial air-rush effect
+
+- [ ] Disable only the broad, translucent streaks that fan out across the view during atmospheric flight. They obscure the sky and terrain. Preserve the individual white particles trailing the ship, airborne dust, atmospheric haze and engine exhaust.
+- [ ] Reproduce on N31 near 8.2 km at 500–700 m/s. Swing the external camera beneath the ship and look up. The fan is clearest against the blue sky at 00:04–00:06 in the local reference `Screencast From 2026-12-26 21-59-02.mp4`. Verify the streaks disappear while the smaller particles remain visible in desktop and VR views.
+
+## 8. Night-side outpost and base lights across all worlds
 
 Add subtle, location-accurate artificial lighting on the dark side of inhabited worlds using the game's actual outpost coordinates instead of invented city sprawl.
 
@@ -154,7 +159,7 @@ Add subtle, location-accurate artificial lighting on the dark side of inhabited 
 
 **Done when** real in-game bases glow faintly on the night sides of N31, Ashir, Telios, and other populated bodies at matching coordinates from orbit down to approach, fade naturally at dawn, and never clip or wash out the starfield or horizon airglow.
 
-## 8. Higher-quality starfield (prospective, lowest priority)
+## 9. Higher-quality starfield (prospective, lowest priority)
 
 Replace or supplement the stock LDR skybox with a sharper, higher-dynamic-range starfield and galactic band once all core lighting milestones are complete.
 
