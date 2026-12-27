@@ -12,6 +12,12 @@ On N31, dust softens the horizon while the sky overhead stays blue. As you climb
 | :---: | :---: |
 | [![Clouds and dust over red canyons on N31](docs/images/n31-desert.jpg)](docs/images/n31-desert.jpg) | [![Faint green and amber light along N31’s night horizon beneath the Milky Way](docs/images/n31-airglow.jpg)](docs/images/n31-airglow.jpg) |
 
+## Sunset on Telios
+
+Noren hangs in the dust above Telios. Its disk grows as you fly closer to the star, and the flare fades as the horizon hides it.
+
+[![Noren over the ridges of Telios, with golden light catching the hull of a hovering ship](docs/images/telios-noren.png)](docs/images/telios-noren.png)
+
 ## Light and shadow
 
 Radiance models how nearby worlds reflect sunlight onto the shaded side of a spacecraft. Exposure adapts as you fly into shadow, with a ceiling on how much the night scene can brighten.

@@ -128,13 +128,13 @@ The Ashir descent recording (`Screencast From 2026-12-26 11-45-29.mp4`, 00:29–
 
 ## 5. Realistic, occlusion-aware sun flare
 
-[Offline prototype](tools/flare/README.md) available. Desktop solar optics are enabled in 0.51.0. In-game verification is pending. Check sunset lighting on a neutral hull with Noren in and out of view on N31 and Telios. Confirm partial eclipses and stock restoration before VR testing.
+Desktop HDR uses Radiance solar optics by default in 0.51.2. The [offline preview](tools/flare/README.md) covers the lens response, occultation and changes in distance.
 
-Replace the stock sun flare with a restrained lens effect that responds to how much of the solar disk the camera can see.
-
-- [ ] Identify where the game draws the stock flare. Disable it while the replacement is active and restore it when the replacement is off. Preserve the solar disk and scene bloom.
-- [ ] Measure solar visibility across the relevant camera depths. Include nearby ship geometry, cockpit frames, stations, terrain, moons and planets. Account for partial coverage and atmospheric attenuation.
-- [ ] Drive glare and lens reflections from visible sunlight. Check exposure response and motion across thin edges to prevent flicker or lingering flare.
+- [x] Replace the stock sun sprites and drive glare and reflections from the visible part of Noren.
+- [x] Verify camera tracking and apparent size from survey views near Kalden, N31, Argento and Planet 9.
+- [x] Check N31 sunset from low altitude and orbit, and daylight through dust on Telios.
+- [ ] Check wing and cockpit edges, station trusses, a moon transit and switching back to the stock sun in flight.
+- [ ] Check a stellar gravity transition, compare neutral hull lighting with Noren on and off screen, and verify stereo rendering before enabling VR.
 
 **Done when** a ship wing can progressively cover the sun, full occlusion removes the flare, and moving back into sunlight restores it smoothly. Verify a planetary sunset and a moon transit as well.
 
