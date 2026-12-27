@@ -7,6 +7,7 @@ cbuffer Settings : register(b0) {
     float intensity;
     float gammaSpace;
     float2 padding;
+    float4 whiteBalance; // xyz linear D65 chromatic-adaptation gain (pre-UI), w unused
 };
 Texture2D<float4> source : register(t0);
 
@@ -76,6 +77,11 @@ float4 shoulder(Varying v) : SV_Target {
     if ((asuint(c.r) & 0x7fffffffU) > 0x7f800000U)
         c.r = saturate(c.g) / 3.0;
     c.rgb+=combine(v).rgb;
+    if (whiteBalance.x > 0.0) {
+        float3 lin = lerp(c.rgb/12.92, pow(max((c.rgb+.055)/1.055,0.0), 2.4), step(.04045, c.rgb));
+        lin = max(lin * whiteBalance.rgb, 0.0);
+        c.rgb = lerp(lin*12.92, 1.055*pow(max(lin,0.0), 1.0/2.4)-.055, step(.0031308, lin));
+    }
     float3 x=max(c.rgb-0.75,0.0);
     float3 mapped=min(c.rgb,0.75)+x/(1.0+x*(4.0-1.0/2.25));
     return float4(saturate(mapped),c.a);
@@ -513,6 +519,7 @@ float4 orbitPS(Varying v, out float z : SV_Depth) : SV_Target {
 }
 
 Texture2D<float> terrainDepth : register(t6);
+Texture2D<float4> albedoProbe : register(t7);
 float opposition(float3 dir, bool isLunar) {
     // Opposition surge multiplier with 15..30 deg taper
     float phaseDeg = 114.59156 * asin(saturate(0.5 * length(sun.xyz + dir)));
@@ -577,7 +584,9 @@ float4 regolith(Varying v, out float z)
     // Same linear-light diffuse scale for the tiles and both globe meshes.
     float reflectance = isLunar ? .62 : 1;
     float opp=opposition(dir,isLunar);
-    if(rowStep.w==65) {
+    bool useMask = (rowStep.w == 65 || rowStep.w == 193);
+    bool useProbe = (rowStep.w == 189 || rowStep.w == 193);
+    if(useMask) {
         float tile=terrainDepth.Load(px);
         if(tile>0 && abs(tile-depth)<=max(1.3e-7,depth*2e-6)) {
             float d=firstRay.w*rayLen/max(depth-across.w,1e-10);
@@ -622,6 +631,20 @@ float4 regolith(Varying v, out float z)
 
     float3 n = h - mu * dir;
     float mu0 = dot(n, sun.xyz);
+    if (useProbe && ambient.y > 0.0) {
+        // Exact two-pass separation: Pass 1 (src) has ambient = 0 (direct starlight only),
+        // Pass 2 (albedoProbe) has ambient = ambient.y (direct + k). Subtracting cancels
+        // direct light and normal-mapped shadows cleanly across the entire disk.
+        float3 probe = max(0, albedoProbe.Load(px).rgb);
+        float3 unitAlbedo = max(0, probe - src.rgb) / ambient.y;
+        float3 bounce = reflected(n, sourceA, fluxA.rgb) + reflected(n, sourceB, fluxB.rgb);
+        float3 fill = unitAlbedo * (max(0, ambient.x) + bounce);
+        if (mu0 <= 0.0) return float4(src.rgb + fill, src.a);
+        float lsRatio = clamp(1.35 / (mu0 + mu), 0.675, 2.5);
+        float lsFactor = lerp(1.0, lsRatio, isLunar ? 0.65 : 0.35);
+        float gain = lerp(1.0, reflectance * lsFactor * opp, smoothstep(0, 0.04, mu0));
+        return float4(src.rgb * pow(gain, 1.0 / 2.2) + fill, src.a);
+    }
     float3 prior=src.rgb;
     src.rgb=isLunar ? lunarShine(src.rgb,n,mu0,t) : globeShine(src.rgb,n,mu0);
     // On the full-scale mesh the depth tolerance at grazing incidence can
@@ -639,7 +662,8 @@ float4 regolith(Varying v, out float z)
     return float4(src.rgb * pow(gain, 1.0 / 2.2), src.a);
 }
 float4 unifiedPS(Varying v, out float z : SV_Depth) : SV_Target {
-    // Mode 61 uses Far depth and the same ray packet in body radii.
-    if (rowStep.w == 61 || rowStep.w == 65) return regolith(v,z);
+    // Mode 61/65 use Far depth and the same ray packet in body radii;
+    // 189/193 add the two-pass moon albedo probe on t7.
+    if (rowStep.w == 61 || rowStep.w == 65 || rowStep.w == 189 || rowStep.w == 193) return regolith(v,z);
     return atmosphere(v,z,true);
 }

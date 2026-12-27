@@ -357,13 +357,21 @@ namespace Radiance
         private void HideLegacySky(Camera c)
         {
             if (!_skyQueued) return;
-            if (c==_mid && UnifiedLocal && !_probeChanged && !_filteredStar) {
+            if (c==_mid && UnifiedLocal && !_probeChanged) {
                 try { ApplyLocalAirLight(); } catch(Exception e) { AirError(e); }
                 return;
             }
             if(c!=_far) return;
             try
             {
+                // Sole-owner guard: when _skyQueued is true, NorenStar skips
+                // ApplyLightPreCull so apply StarTintGamma right here on Far
+                // (including when N31 is a distant proxy in Ashir/Telios's sky!).
+                if (_binding.StarLight && !_filteredStar) {
+                    _filteredStar=_binding.StarLight;
+                    _originalStar=_filteredStar.color;
+                    _filteredStar.color=_originalStar*_norenStar.StarTintGamma;
+                }
                 if (_earlyFarAir) {
                     var m=_airOwner.sharedMaterial;
                     if (!m) { RestoreAir(); return; }
@@ -439,9 +447,11 @@ namespace Radiance
                 RenderSettings.ambientProbe=probe;
             }
             if (_binding.StarLight) {
-                _filteredStar=_binding.StarLight;
-                _originalStar=_filteredStar.color;
-                _filteredStar.color=_originalStar*_sunFilter;
+                if (!_filteredStar) {
+                    _filteredStar=_binding.StarLight;
+                    _originalStar=_filteredStar.color;
+                }
+                _filteredStar.color=_originalStar*_sunFilter*_norenStar.StarTintGamma;
             }
         }
         private void CompositeAir(Camera c)

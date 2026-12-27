@@ -53,6 +53,10 @@ namespace Radiance
             new Dictionary<Material, Color>();
         private readonly Dictionary<string, Color> _twilightBaselineByKey =
             new Dictionary<string, Color>();
+        private readonly Dictionary<Material, Color> _matStarColor =
+            new Dictionary<Material, Color>();
+        private readonly Dictionary<string, Color> _starColorBaselineByKey =
+            new Dictionary<string, Color>();
         private readonly Dictionary<string, float> _ambientBaselineByKey =
             new Dictionary<string, float>();
         private readonly Dictionary<Shader, string[]> _ambientByShader =
@@ -121,6 +125,7 @@ namespace Radiance
         private bool _dirty = true;
         private float _lastReference, _lastPeak, _lastFalloff, _lastTrim;
         private bool _lastInverseSquare, _lastSuppressN31Twilight;
+        private Color _lastStarTint = Color.white;
         private int _lastBody;
         private float _refreshAt;
         public bool FalloffClamped { get; private set; }
@@ -333,6 +338,17 @@ namespace Radiance
                 _matTwilight[m] = baseTw;
             }
 
+            if (m.HasProperty("_LocalStarColor") && !_matStarColor.ContainsKey(m))
+            {
+                string skey = AmbientKey(bodyIndex, m, "_LocalStarColor");
+                if (!_starColorBaselineByKey.TryGetValue(skey, out Color baseSc))
+                {
+                    baseSc = m.GetColor("_LocalStarColor");
+                    _starColorBaselineByKey[skey] = baseSc;
+                }
+                _matStarColor[m] = baseSc;
+            }
+
             if (!_loggedProps && baseline.Count > 0)
             {
                 _loggedProps = true;
@@ -460,8 +476,9 @@ namespace Radiance
                           float referenceDistanceM, float stockPeak, bool inverseSquare,
                           float maxFalloff, float trim, bool trace,
                           float ambientFraction, float activeBodyNightFactor,
-                          float shineRatio, bool suppressN31Twilight = false)
+                          float shineRatio, bool suppressN31Twilight = false, Color? starTintOpt = null)
         {
+            Color starTint = starTintOpt ?? Color.white;
             int activeBody = g.ActiveIndex;
             if (!_dirty && !trace && activeBody == _lastBody && Time.unscaledTime < _refreshAt
                 && referenceDistanceM == _lastReference && stockPeak == _lastPeak
@@ -469,7 +486,8 @@ namespace Radiance
                 && Near(starIntensity, _lastStar)
                 && Near(ambientFraction, _lastAmbient) && Near(activeBodyNightFactor, _lastNight)
                 && Near(shineRatio, _lastShine)
-                && suppressN31Twilight == _lastSuppressN31Twilight)
+                && suppressN31Twilight == _lastSuppressN31Twilight
+                && Near(starTint.r, _lastStarTint.r) && Near(starTint.g, _lastStarTint.g) && Near(starTint.b, _lastStarTint.b))
             {
                 SkippedFrames++;
                 return;
@@ -489,6 +507,7 @@ namespace Radiance
             _lastNight = activeBodyNightFactor;
             _lastShine = shineRatio;
             _lastSuppressN31Twilight = suppressN31Twilight;
+            _lastStarTint = starTint;
             _dirty = false;
 
             DrivenProperties = 0;
@@ -582,7 +601,9 @@ namespace Radiance
                     bool flatNight = distant || (suppressN31Twilight
                         && entry.BodyIndex >= 0 && bodies != null
                         && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null
-                        && bodies[entry.BodyIndex].bodyName.ToString() == "N31");
+                        && (bodies[entry.BodyIndex].bodyName.ToString() == "N31"
+                            || bodies[entry.BodyIndex].bodyName.ToString() == "ASH"
+                            || bodies[entry.BodyIndex].bodyName.ToString() == "TOS"));
                     float fraction = flatNight
                         ? Mathf.Max(0f, ambientFraction)
                         : Mathf.Lerp(1f, Mathf.Max(0f, ambientFraction),
@@ -618,6 +639,14 @@ namespace Radiance
                     int tid = Id("_ColorTwilight");
                     if (viaBlock) _block.SetColor(tid, tw);
                     else m.SetColor(tid, tw);
+                }
+
+                if (_matStarColor.TryGetValue(m, out Color baseSc))
+                {
+                    Color sc = new Color(baseSc.r * starTint.r, baseSc.g * starTint.g, baseSc.b * starTint.b, baseSc.a);
+                    int sid = Id("_LocalStarColor");
+                    if (viaBlock) _block.SetColor(sid, sc);
+                    else m.SetColor(sid, sc);
                 }
 
                 if (viaBlock) entry.Renderer.SetPropertyBlock(_block);

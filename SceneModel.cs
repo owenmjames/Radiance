@@ -373,8 +373,11 @@ namespace Radiance
                 // depth is the cosine of the outgoing ray at the sampled surface.
                 Color tint=tintAir ? ReflectedColour.N31(ground,d-c.Radius,phaseIndex,depth) : ground;
                 if (tintAir) weightedTint+=tint*(radiance*w);
+                // SphericalHarmonicsL2 operates in linear light even when Unity's
+                // project color space is Gamma; passing Gamma values double-encodes
+                // and shifts orange desert bounce toward lavender under white balance.
                 Planetshine.AddDirectionalLight(s.FlipProbeDirections ? -dir : dir,
-                                                tint, radiance * w * s.Gain);
+                                                tint.linear, radiance * w * s.Gain);
             }
 
             if (tintAir && totalE>0) r.Tint=weightedTint/totalE;

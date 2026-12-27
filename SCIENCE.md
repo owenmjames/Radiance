@@ -29,19 +29,55 @@ such.
 
 ## 1. Atmospheric Scattering & Transmittance (N31)
 
-- **Host star (`NOREN_STAR`) spectrum:** *Flight of Nova*'s star `NOREN_STAR`
-  has a noticeably warmer spectrum than Earth's G2V Sun (`_LocalStarColor ≈
-  (1.0, 0.83, 0.65)` in Gamma ≈ `(1.00, 0.66, 0.38)` linear, late-G/early-K
-  analogue). Precomputing atmospheres with Earth's blue-heavy G2V curve
-  (`440/550/680 = 1.91 / 1.85 / 1.47`, `B/R = 1.30`) injects ~`2×` excess blue
-  into the multiple-scattering tables, turning dry orange desert horizons cyan
-  and shifting burnt-orange terrain toward pink/magenta. Future planetary
-  Bruneton profiles (e.g., Telios in Milestone 6) must account for
-  `NOREN_STAR`'s warmer spectrum rather than assuming Earth's G2V solar curve.
-  *(Approximation: N31's `v5` bake uses a conservative late-G curve
-  `{0.88, 1.00, 1.06}` at `440/550/680 nm`—halfway toward linear
-  `NOREN_STAR`—so the overhead sky remains crisp Rayleigh blue while the dusty
-  horizon neutralizes to ivory.)*
+- **Host star (`NOREN_STAR`) main-sequence model (`NorenStar.cs`):**
+  Extracting the system layout directly from `sharedassets1.assets`
+  (`StarSystem_Body_Planet_*`, `StarSystem_CartesianPosition_AtStart`, and
+  `CelestialBodyProperties_*`) places all seven planets between `0.048 AU` and
+  `0.245 AU` (well inside Mercury's `0.39 AU`), with N31 at `15.8602 M km`
+  (`0.10602 AU`). Stock Kepler periods imply `M_star = 1.0014 M☉` (hardcoded
+  `1.9883774e30 kg` in `xs`), which at `0.10602 AU` would bombard N31 with
+  `89×` Earth's sunlight (`121 kW/m²`). Setting N31 to **`1.00 S⊕`
+  (`1,361 W/m²`)** uniquely determines a main-sequence **M3.2V red dwarf**:
+  - **Luminosity:** `L = (0.10602)² L☉ = 0.01124 L☉` (`4.30 × 10²⁴ W`)
+  - **Empirical mass (Pecaut & Mamajek 2013):** **`M ≈ 0.34 M☉`**
+    *(vs `0.27 M☉` from the simpler `L = 0.23 M^2.3` fit)*
+  - **Radius / `T_eff`:** `R ≈ 0.35 R☉` (`~242,000 km`), `T_eff ≈ 3,350 K`,
+    apparent diameter from N31 **`1.74°`** (`3.3×` Earth's Sun, matching
+    `LocalStar01`'s larger in-game disk and warm amber `_Color = (1.000, 0.853,
+    0.505)`).
+
+  | Body | Parent | `a` (M km / AU) | Stored `T` (d) | Corrected `T` (d) | Flux (`S⊕`) | Mass (kg) | Radius (km) |
+  |:---|:---|---:|---:|---:|---:|---:|---:|
+  | `KALDEN` | Star | `7.20` (`0.048`) | `3.85` | `6.61` | `4.85×` | `5.97e24` | `6,104.8` |
+  | `PLANET_6` | Star | `11.40` (`0.076`) | `7.68` | `13.17` | `1.94×` | `5.97e24` | `6,104.8` |
+  | `PLANET_7` | Star | `13.50` (`0.090`) | `9.89` | `16.97` | `1.38×` | `5.97e24` | `6,104.8` |
+  | **`N31`** | Star | **`15.86` (`0.106`)** | `12.60` | **`21.62`** | **`1.00×`** | `5.97e24` | `6,300.0` |
+  | `ASHIR` | N31 | `0.0300` *(36,752 km start)* | `0.5985` | `0.5985` | `1.00×` | `7.90e22` | `1,803.1` |
+  | `TELIOS` | N31 | `0.0744` *(78,044 km start)* | `2.3356` | `2.3356` | `1.00×` | `5.98e23` | `2,703.1` |
+  | `ARGENTO` | Star | `21.90` (`0.146`) | `20.44` | `35.07` | `0.52×` | `8.30e23` | `3,303.1` |
+  | `PLANET_8` | Star | `31.35` (`0.210`) | `35.01` | `60.07` | `0.26×` | `5.97e24` | `6,104.8` |
+  | `PLANET_9` | Star | `36.60` (`0.245`) | `44.17` | `75.77` | `0.19×` | `5.97e24` | `6,104.8` |
+
+  - **Spectrum & chromatic adaptation:** A `3,350 K` Planck blackbody has
+    `440/550/680 nm = {0.433, 1.000, 1.542}` (`R/B = 3.56×`, CIE 1931 linear
+    sRGB `(1.000, 0.551, 0.227)`, Gamma `(1.000, 0.763, 0.510)`). Compare to
+    Earth's `5,772 K` G2V Sun (`{0.976, 1.000, 0.836}`) and the earlier `v5`
+    late-G bake (`{0.88, 1.00, 1.06}`, backed up in
+    `backups/rad0502-pre-m32v-lut/`). Because human eyes chromatically adapt
+    (white-balance) to the dominant illuminant—a `3,350 K` halogen bulb reads
+    warm golden-white in person, while looking strongly orange on a `6,500 K`
+    D65 monitor—`[NorenStar]` exposes `StarSpectrumStrength` (`0..1`) and
+    `StarTemperatureK` for live perceptual tuning.
+  - **Future bodies:** Per-body Bruneton profiles (e.g., Telios in Milestone 6)
+    should share `NOREN_STAR`'s spectrum rather than assuming Earth's G2V curve.
+  - **M3.2V `N31` LUT bake stats:** `sunlight = {0.433, 1.00, 1.542}` baked
+    directly into the 4-order solve (same mineral-dust parameters as `v5`).
+    `tr zenith = [0.8711, 0.7969, 0.6934]` (optical depth unchanged), `sc max =
+    [1.9219, 1.3662, 0.7612, 1.0703]`, `0` NaN/Inf. `N31Sky.bin`: noon
+    `(1.000, 0.814, 0.497)` (warm golden-peach sky dome, vs `v5` blue
+    `(0.681, 0.807, 1.000)`), low sun `(1.000, 0.494, 0.278)` (amber-copper
+    sunset). *(Note: `ReflectedColour.Profile` should be re-measured after
+    finalizing chromatic adaptation.)*
 - **Reference body:** N31 (`NVA-31`) is an Earth-scale desert world (~12,700 km
   diameter) whose Flight of Nova atmospheric density profile is modeled on
   Earth (breathable N₂/O₂ analog, ~78% N₂ / ~21% O₂, ~1% Ar/trace gases).

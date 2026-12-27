@@ -25,10 +25,9 @@ int main(){
  // albedo absorbing in blue and conservative in red, g=0.72) and N31's
  // muted-rose desert ground albedo (linear-weighted Y ~ 0.23).
  const int samples[]={440,550,680};
- // Late-G warm star (between Earth G2V and linear NOREN_STAR) so the
- // overhead sky stays crisp Rayleigh blue while the dusty horizon turns
- // neutral-ivory instead of aqua-cyan.
- const double sunlight[]={0.88,1.00,1.06};
+ // NOREN_STAR main-sequence M3.2V Planck blackbody (3350 K, L=0.01124 L_sun,
+ // M~0.34 M_sun, giving 1.00 S_earth at N31's 0.10602 AU orbit).
+ const double sunlight[]={0.433,1.00,1.542};
  const double ozone[]={1.582e-26,3.5e-25,1.209e-25};
  const double dust_ssa[]={0.86,0.93,0.97};       // dry iron-oxide mineral dust
  const double ground_albedo[]={0.16,0.21,0.26};  // warm orange-ochre desert albedo

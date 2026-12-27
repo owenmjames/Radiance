@@ -9,7 +9,8 @@ typedef struct Orbit {
     ID3D11PixelShader *ps,*unified;
     ID3D11Buffer *params;
     ID3D11SamplerState *sampler;
-    ID3D11ShaderResourceView *view,*tr,*scatter,*sky,*depthView;
+    ID3D11ShaderResourceView *view,*tr,*scatter,*sky,*depthView,*albedoView;
+    ID3D11Texture2D *albedoSource,*albedoCopy;
     ID3D11RenderTargetView *target;
     ID3D11DepthStencilView *depth;
     ID3D11DepthStencilState *test;
@@ -39,6 +40,7 @@ API void OrbitRelease(Orbit *o) {
     DROP(o->world); DROP(o->copy); DROP(o->vs); DROP(o->ps); DROP(o->unified); DROP(o->params);
     DROP(o->sampler); DROP(o->view); DROP(o->tr); DROP(o->sky); DROP(o->scatter); DROP(o->target);
     DROP(o->depthSource); DROP(o->depthCopy); DROP(o->depthView);
+    DROP(o->albedoSource); DROP(o->albedoCopy); DROP(o->albedoView);
     DROP(o->test); DROP(o->depth);
     DROP(o->dc); DROP(o->immediate);
     HeapFree(GetProcessHeap(),0,o);
@@ -149,6 +151,24 @@ API HRESULT OrbitNewDepth(ID3D11Texture2D *tex,IUnknown *depth,const unsigned ch
     if(FAILED(result)) OrbitRelease(o); else *out=o;
     return result;
 }
+static HRESULT orbitAlbedo(Orbit *o, ID3D11Device *dev, ID3D11Texture2D *albedo) {
+    D3D11_TEXTURE2D_DESC td;
+    ID3D11Texture2D_GetDesc(albedo,&td);
+    DXGI_FORMAT fmt=td.Format;
+    if(fmt==DXGI_FORMAT_R16G16B16A16_TYPELESS) fmt=DXGI_FORMAT_R16G16B16A16_FLOAT;
+    else if(fmt==DXGI_FORMAT_R8G8B8A8_TYPELESS) fmt=DXGI_FORMAT_R8G8B8A8_UNORM;
+    else if(fmt==DXGI_FORMAT_B8G8R8A8_TYPELESS) fmt=DXGI_FORMAT_B8G8R8A8_UNORM;
+    if(fmt!=DXGI_FORMAT_R16G16B16A16_FLOAT && fmt!=DXGI_FORMAT_R8G8B8A8_UNORM && fmt!=DXGI_FORMAT_B8G8R8A8_UNORM)
+        return E_INVALIDARG;
+    if(td.Width!=o->width || td.Height!=o->height || td.SampleDesc.Count!=1 || td.ArraySize!=1)
+        return E_INVALIDARG;
+    o->albedoSource=albedo;
+    RetainBloom(albedo);
+    td.Format=fmt; td.Usage=D3D11_USAGE_DEFAULT; td.MiscFlags=0; td.CPUAccessFlags=0;
+    td.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    TRY(ID3D11Device_CreateTexture2D(dev,&td,NULL,&o->albedoCopy));
+    return ID3D11Device_CreateShaderResourceView(dev,(ID3D11Resource*)o->albedoCopy,NULL,&o->albedoView);
+}
 // Moon-only targets include separate LDR eye textures. No N31 LUTs needed.
 API HRESULT MoonNew(ID3D11Texture2D *tex,IUnknown *depth,IUnknown *terrain,Orbit **out) {
     if(!tex || !depth || !out) return E_INVALIDARG;
@@ -170,6 +190,17 @@ API HRESULT MoonNew(ID3D11Texture2D *tex,IUnknown *depth,IUnknown *terrain,Orbit
     }
     DROP(dev);
     if(FAILED(hr)) OrbitRelease(o); else *out=o;
+    return hr;
+}
+API HRESULT MoonNewAlbedo(ID3D11Texture2D *tex,IUnknown *depth,IUnknown *terrain,ID3D11Texture2D *albedo,Orbit **out) {
+    HRESULT hr=MoonNew(tex,depth,terrain,out);
+    if(SUCCEEDED(hr) && albedo) {
+        ID3D11Device *dev=NULL;
+        ID3D11Texture2D_GetDevice(tex,&dev);
+        hr=orbitAlbedo(*out,dev,albedo);
+        DROP(dev);
+        if(FAILED(hr)) { OrbitRelease(*out); *out=NULL; }
+    }
     return hr;
 }
 API LONG OrbitStatus(Orbit *o) {return __atomic_load_n(&o->error,__ATOMIC_ACQUIRE);}
@@ -198,10 +229,13 @@ static void orbitDraw(int unused,OrbitFrame *f) {
     ID3D11DeviceContext_PSSetShader(dc,f->program,NULL,0);
     ID3D11DeviceContext_PSSetConstantBuffers(dc,1,1,&o->params);
     ID3D11DeviceContext_PSSetSamplers(dc,0,1,&o->sampler);
-    Orbit *mask=f->data[19]==65 ? o->terrain : NULL;
+    int mode=(int)(f->data[19]+.5f);
+    Orbit *mask=(mode==65 || mode==193) ? o->terrain : NULL;
     if(mask) ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)mask->depthCopy,(ID3D11Resource*)mask->depthSource);
-    ID3D11ShaderResourceView *views[]={o->view,NULL,o->tr,o->scatter,o->depthView,o->sky,mask?mask->depthView:NULL};
-    ID3D11DeviceContext_PSSetShaderResources(dc,0,7,views);
+    ID3D11ShaderResourceView *albedo=(mode==189 || mode==193) ? o->albedoView : NULL;
+    if(albedo) ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)o->albedoCopy,(ID3D11Resource*)o->albedoSource);
+    ID3D11ShaderResourceView *views[]={o->view,NULL,o->tr,o->scatter,o->depthView,o->sky,mask?mask->depthView:NULL,albedo};
+    ID3D11DeviceContext_PSSetShaderResources(dc,0,8,views);
     ID3D11DeviceContext_OMSetRenderTargets(dc,1,&o->target,o->depth);
     ID3D11DeviceContext_OMSetDepthStencilState(dc,o->test,0);
     D3D11_VIEWPORT vp={0,0,(float)o->width,(float)o->height,0,1};

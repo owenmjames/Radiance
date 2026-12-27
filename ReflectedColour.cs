@@ -7,16 +7,16 @@ namespace Radiance
     {
         internal static float Luminance(Color c) => .2126f*c.r+.7152f*c.g+.0722f*c.b;
 
-        // tools/n31_colour.py, fixed-exposure orbital survey (v5 mineral-dust
-        // + warm NOREN_STAR LUT, scale=0.003931, bounce=off). Each row starts
-        // with the integrated disk, then annuli from limb to centre in steps
-        // of 0.2 in outgoing cosine. Phase knots 0, 45, 90, 125 degrees.
+        // tools/compute_n31_profile.py, integrated directly from M3.2V 3350 K
+        // Bruneton/N31.bin + N31Sky.bin (albedo=(0.345, 0.156, 0.072),
+        // star=(1.542, 1.000, 0.433)). Each row starts with the integrated
+        // disk, then annuli from limb to centre in steps of 0.2 in outgoing
+        // cosine. Phase knots 0, 45, 90, 125 degrees.
         private static readonly Color[,] Profile = {
-            {new Color(1.316f,.919f,.872f),new Color(.958f,.993f,1.189f),new Color(1.104f,.958f,1.113f),new Color(1.289f,.921f,.936f),new Color(1.357f,.911f,.831f),new Color(1.395f,.909f,.743f)},
-            {new Color(1.330f,.916f,.857f),new Color(1.044f,.974f,1.128f),new Color(1.228f,.935f,.971f),new Color(1.326f,.918f,.852f),new Color(1.358f,.912f,.813f),new Color(1.390f,.905f,.794f)},
-            {new Color(1.267f,.922f,.981f),new Color(1.062f,.969f,1.126f),new Color(1.221f,.932f,1.018f),new Color(1.330f,.911f,.912f),new Color(1.343f,.909f,.894f),new Color(1.368f,.895f,.958f)},
-            // The central annulus is in shadow in the crescent captures.
-            {new Color(1.126f,.951f,1.112f),new Color(1.082f,.969f,1.068f),new Color(1.087f,.965f,1.091f),new Color(1.196f,.928f,1.131f),new Color(1.210f,.903f,1.339f),new Color(1.210f,.903f,1.339f)}
+            {new Color(1.339f,.929f,.707f),new Color(1.235f,.949f,.814f),new Color(1.246f,.948f,.789f),new Color(1.284f,.941f,.753f),new Color(1.318f,.934f,.723f),new Color(1.397f,.917f,.653f)},
+            {new Color(1.366f,.922f,.691f),new Color(1.323f,.930f,.741f),new Color(1.347f,.926f,.707f),new Color(1.384f,.918f,.680f),new Color(1.384f,.918f,.680f),new Color(1.354f,.925f,.697f)},
+            {new Color(1.355f,.924f,.703f),new Color(1.339f,.927f,.721f),new Color(1.349f,.926f,.700f),new Color(1.365f,.923f,.692f),new Color(1.359f,.924f,.699f),new Color(1.346f,.926f,.719f)},
+            {new Color(1.321f,.932f,.724f),new Color(1.267f,.946f,.745f),new Color(1.322f,.933f,.713f),new Color(1.343f,.927f,.711f),new Color(1.338f,.928f,.721f),new Color(1.299f,.938f,.737f)}
         };
 
         internal static float PhaseIndex(float cosine)
@@ -29,8 +29,8 @@ namespace Radiance
         // game's inert vb ambientGroundColorDay table which stores the same
         // saturated amber (1.000, 0.66, 0.23) placeholder for N31, ASH and TOS.
         // ASH and TOS measured on sunlit noon disks (50-2000 km); N31 measured
-        // on sunlit low-altitude desert terrain (matching Profile[0,5] smoothly).
-        private static readonly Color N31Ground = new Color(1.000f, 0.663f, 0.617f, 1f);
+        // on sunlit low-altitude M3.2V desert terrain (adapt=0.0, sRGB=(1.000,0.702,0.493)).
+        private static readonly Color N31Ground = new Color(1.000f, 0.702f, 0.493f, 1f);
         private static readonly Color AshirGround = new Color(1.000f, 0.804f, 0.557f, 1f);
         private static readonly Color TeliosGround = new Color(1.000f, 0.928f, 0.709f, 1f);
 

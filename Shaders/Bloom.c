@@ -26,9 +26,14 @@ typedef struct {
     ID3D11BlendState *add,*merge;
     Chain chains[3];
     unsigned frame;
+    float wb[4];
 } Context;
-static Context ctx;
+static Context ctx = {.wb = {1.f, 1.f, 1.f, 0.f}};
+static float pendingWb[4] = {1.f, 1.f, 1.f, 0.f};
 static LONG failure;
+API void SetWhiteBalance(float r, float g, float b) {
+    pendingWb[0] = r; pendingWb[1] = g; pendingWb[2] = b; pendingWb[3] = 0.f;
+}
 static void releaseChain(Chain *chain) {
     for(int i=0;i<6;i++) {
         Image *p=&chain->levels[i];
@@ -55,7 +60,7 @@ static HRESULT init(ID3D11Device *d) {
     TRY(ID3D11Device_CreatePixelShader(d,reconstruct,sizeof reconstruct,NULL,&ctx.up));
     TRY(ID3D11Device_CreatePixelShader(d,combine,sizeof combine,NULL,&ctx.mix));
     TRY(ID3D11Device_CreatePixelShader(d,shoulder,sizeof shoulder,NULL,&ctx.hdr));
-    D3D11_BUFFER_DESC bd={.ByteWidth=32,.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_CONSTANT_BUFFER};
+    D3D11_BUFFER_DESC bd={.ByteWidth=48,.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_CONSTANT_BUFFER};
     TRY(ID3D11Device_CreateBuffer(d,&bd,NULL,&ctx.constants));
     D3D11_SAMPLER_DESC sd={.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
         .AddressU=D3D11_TEXTURE_ADDRESS_CLAMP,.AddressV=D3D11_TEXTURE_ADDRESS_CLAMP,
@@ -120,7 +125,8 @@ static HRESULT draw(ID3D11Texture2D *tex,ID3D11Device *device,UINT options,ID3D1
     ID3D11DeviceContext_VSSetShader(dc,ctx.vs,NULL,0);
     ID3D11DeviceContext_PSSetConstantBuffers(dc,0,1,&ctx.constants);
     ID3D11DeviceContext_PSSetSamplers(dc,0,1,&ctx.sampler);
-    float settings[8]={0,0,(options&255)/255.f,((options>>8)&255)/255.f,((options>>16)&255)/255.f,(float)((options>>24)&1),0,0};
+    float settings[12]={0,0,(options&255)/255.f,((options>>8)&255)/255.f,((options>>16)&255)/255.f,(float)((options>>24)&1),0,0,
+        pendingWb[0],pendingWb[1],pendingWb[2],0};
     settings[3]=max(0.005f,settings[3]);
     // Reuse each finer target as the destination of a weighted merge.
     // Normalize the weights for every configured pyramid depth.
@@ -143,6 +149,8 @@ static HRESULT draw(ID3D11Texture2D *tex,ID3D11Device *device,UINT options,ID3D1
         if (!final) {
             settings[0]=1.f/(input?input->w:td.Width);
             settings[1]=1.f/(input?input->h:td.Height);
+            ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)ctx.constants,0,NULL,settings,0,0);
+        } else if (hdr) {
             ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)ctx.constants,0,NULL,settings,0,0);
         }
         ID3D11DeviceContext_PSSetShaderResources(dc,0,1,input?&input->srv:src);

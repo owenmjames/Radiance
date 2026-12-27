@@ -15,6 +15,8 @@ namespace Radiance
         [DllImport("RadianceBloom")] static extern int BloomStatus();
         [DllImport("RadianceBloom")] static extern void RetainBloom(IntPtr texture);
         [DllImport("RadianceBloom")] static extern void ReleaseBloom(IntPtr texture);
+        [DllImport("RadianceBloom")] static extern void SetWhiteBalance(float r, float g, float b);
+        internal void WhiteBalance(Color gain) { if (callback != IntPtr.Zero) SetWhiteBalance(gain.r, gain.g, gain.b); }
 
         internal sealed class Slot
         {

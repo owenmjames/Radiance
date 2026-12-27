@@ -14,7 +14,8 @@ namespace Radiance
         private readonly MoonLight _ashirLight=new MoonLight(true);
         private readonly MoonLight _teliosLight=new MoonLight(false);
 
-        private bool _regolith=true;
+        private bool _regolith=true, _twoPassMoon=true;
+        private const float MoonProbeAmbient=0.25f;
         private CommandBuffer _moonCommands, _clearFar;
         private Camera _clearFarCam;
         private readonly float[] _moonData=new float[FrameFloats];
@@ -36,10 +37,13 @@ namespace Radiance
             private Renderer owner;
             private Material queued;
             private int oldQueue;
-            private MaterialPropertyBlock saved,draw;
+            private MaterialPropertyBlock saved,draw,probeBlock;
             private bool reportedAlpha;
             public bool MovedQueue => queued;
             public float phase, radius, gain=1;
+            public bool lastTwoPass;
+            public float lastSavedAmb=-1;
+            public string lastProbeInfo="";
             public MoonLight(bool ash) { lunar=ash; }
             public void Apply(RadiancePlugin plugin,Renderer body,Vector3 eye,Vector3 sun,float strength)
             {
@@ -64,6 +68,10 @@ namespace Radiance
                                    : .17*Lobe(phase,radius,5)+.08*Lobe(phase,radius,1.1);
                 float taper=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,30,phase-radius));
                 gain=1+strength*taper*(float)boost;
+                bool isFull=body==plugin._planetLighting.FullScaleSurface;
+                BodyShine shine=lunar ? plugin._ashShine : plugin._tosShine;
+                bool hasAmbient=mat.HasProperty(SurfaceAmbient);
+                bool twoPass=plugin._twoPassMoon && shine.Active && hasAmbient && plugin._moonTarget!=null;
                 if(saved==null) { saved=new MaterialPropertyBlock(); draw=new MaterialPropertyBlock(); }
                 body.GetPropertyBlock(saved);
                 bool hasAlpha=mat.HasProperty(SurfaceAlpha);
@@ -72,8 +80,6 @@ namespace Radiance
                 bool invalidAlpha=hasAlpha && !(rawAlpha>=0f && rawAlpha<=1f);
                 float alpha=float.IsNaN(rawAlpha)?1f:Mathf.Clamp01(rawAlpha);
                 if(alpha<=0) return;
-                bool isFull=body==plugin._planetLighting.FullScaleSurface;
-                plugin.QueueMoon(view/size,1/size,sun,lunar,isFull);
                 // Draw solids before applying the disk response. Keep the
                 // transparent atmosphere out of the reflectance correction.
                 if(mat.renderQueue>2500) {
@@ -83,7 +89,26 @@ namespace Radiance
                 }
                 bool hasSpec=mat.HasProperty(GlobeSpecular);
                 bool stripTwilight=lunar && mat.HasProperty(TwilightColor);
-                if(!hasSpec && !stripTwilight && !invalidAlpha) return;
+                float currentAmbient=hasAmbient
+                    ? (saved.HasFloat(SurfaceAmbient)?saved.GetFloat(SurfaceAmbient):mat.GetFloat(SurfaceAmbient)) : 0;
+                if(twoPass) {
+                    // Build Pass 2 probe block per moon so simultaneous Ashir+Telios draws never clobber each other.
+                    if(probeBlock==null) probeBlock=new MaterialPropertyBlock();
+                    body.GetPropertyBlock(probeBlock);
+                    if(invalidAlpha) probeBlock.SetFloat(SurfaceAlpha,alpha);
+                    if(hasSpec) {
+                        Color spec=saved.HasColor(GlobeSpecular)?saved.GetColor(GlobeSpecular):mat.GetColor(GlobeSpecular);
+                        float scale=lunar ? 0 : .08f;
+                        probeBlock.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
+                    }
+                    if(stripTwilight) probeBlock.SetColor(TwilightColor,Color.black);
+                    probeBlock.SetFloat(SurfaceAmbient,MoonProbeAmbient);
+                }
+                lastTwoPass=twoPass;
+                lastSavedAmb=currentAmbient;
+                plugin.QueueMoon(view/size,1/size,sun,lunar,isFull,false,twoPass?body:null,twoPass?filter.sharedMesh:null,currentAmbient,twoPass?probeBlock:null);
+                lastProbeInfo=twoPass ? $"mesh={filter.sharedMesh.name},q={mat.renderQueue},pass={mat.passCount},alb={plugin._moonTarget.albedo?.width}x{plugin._moonTarget.albedo?.height}/{plugin._moonTarget.albedo?.format}" : "off";
+                if(!hasSpec && !stripTwilight && !invalidAlpha && !twoPass) return;
                 body.GetPropertyBlock(draw);
                 if(invalidAlpha) {
                     draw.SetFloat(SurfaceAlpha,alpha);
@@ -98,6 +123,7 @@ namespace Radiance
                     draw.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
                 }
                 if(stripTwilight) draw.SetColor(TwilightColor,Color.black);
+                if(twoPass) draw.SetFloat(SurfaceAmbient,0f);
                 owner=body;
                 body.SetPropertyBlock(draw);
             }
@@ -111,22 +137,23 @@ namespace Radiance
         }
 
         [DllImport("RadianceBloom")]
-        private static extern int MoonNew(IntPtr color,IntPtr depth,IntPtr mask,out IntPtr state);
+        private static extern int MoonNewAlbedo(IntPtr color,IntPtr depth,IntPtr mask,IntPtr albedo,out IntPtr state);
 
         private sealed class MoonTarget
         {
-            public RenderTexture color,mask;
+            public RenderTexture color,mask,albedo;
             public IntPtr state;
             public void Release()
             {
                 if(state!=IntPtr.Zero) OrbitRelease(state);
                 state=IntPtr.Zero;
                 if(mask) UnityEngine.Object.Destroy(mask);
-                mask=color=null;
+                if(albedo) UnityEngine.Object.Destroy(albedo);
+                mask=albedo=color=null;
             }
-            public void Prepare(RenderTexture target,bool terrain)
+            public void Prepare(RenderTexture target,bool terrain,bool needAlbedo)
             {
-                if(color==target && state!=IntPtr.Zero && (!terrain || mask)) return;
+                if(color==target && state!=IntPtr.Zero && (!terrain || mask) && (!needAlbedo || albedo)) return;
                 Release();
                 color=target;
                 if(terrain) {
@@ -134,8 +161,15 @@ namespace Radiance
                         {name="Radiance terrain depth"};
                     if(!mask.Create()) throw new InvalidOperationException("Terrain depth allocation failed");
                 }
-                int hr=MoonNew(target.GetNativeTexturePtr(),target.GetNativeDepthBufferPtr(),
-                    mask ? mask.GetNativeDepthBufferPtr() : IntPtr.Zero,out state);
+                if(needAlbedo) {
+                    var fmt=target.format==RenderTextureFormat.ARGBHalf ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+                    albedo=new RenderTexture(target.width,target.height,24,fmt,RenderTextureReadWrite.Linear)
+                        {name="Radiance moon albedo",antiAliasing=1};
+                    if(!albedo.Create()) throw new InvalidOperationException("Moon albedo target allocation failed");
+                }
+                int hr=MoonNewAlbedo(target.GetNativeTexturePtr(),target.GetNativeDepthBufferPtr(),
+                    mask ? mask.GetNativeDepthBufferPtr() : IntPtr.Zero,
+                    albedo ? albedo.GetNativeTexturePtr() : IntPtr.Zero,out state);
                 if(hr<0) throw new InvalidOperationException($"Moon target failed 0x{hr:X8}");
             }
         }
@@ -208,12 +242,14 @@ namespace Radiance
         private float _lastTileAmbient;
         private int _tileFrame=-100;
 
-        private void QueueMoon(Vector3 observer,float units,Vector3 sun,bool lunar,bool local,bool tilesOnly=false)
+        private void QueueMoon(Vector3 observer,float units,Vector3 sun,bool lunar,bool local,bool tilesOnly=false,
+            Renderer probeBody=null,Mesh probeMesh=null,float savedAmbient=0,MaterialPropertyBlock probeBlock=null)
         {
             bool tiles=local && _tilePass;
+            bool probe=probeBody && probeMesh && probeBlock!=null && !tilesOnly && _moonTarget!=null;
             var c=_moonCamera;
             var cmd=_moonCommands;
-            if(_moonTarget!=null) _moonTarget.Prepare(c.targetTexture,tiles);
+            if(_moonTarget!=null) _moonTarget.Prepare(c.targetTexture,tiles,probe);
             else EnsureOrbit();
             if(tiles) {
                 var material=_landscapeMaterial(_landscape);
@@ -228,20 +264,36 @@ namespace Radiance
                 cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
                 _tileQueued=true;
             }
+            if(probe) {
+                cmd.SetRenderTarget(_moonTarget.albedo);
+                cmd.ClearRenderTarget(true,true,Color.clear);
+                cmd.DrawMesh(probeMesh,probeBody.transform.localToWorldMatrix,probeBody.sharedMaterial,0,0,probeBlock);
+                cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            }
             SetAirVector(0,observer,(lunar ? -1 : -2)-(tilesOnly ? 2 : 0),_moonData);
             SetAirVector(4,sun,_surgeStrength,_moonData);
-            SetRays(c,units,tiles ? 65 : 61,_moonData);
+            int mode=(tiles ? 65 : 61)+(probe ? 128 : 0);
+            SetRays(c,units,mode,_moonData);
             BodyShine shine=lunar ? _ashShine : _tosShine;
             WriteShine(_moonData,tilesOnly ? default : shine,
                 local ? _planetLighting.FullScaleSurface : (lunar ? _planetLighting.AshirDisk : _planetLighting.TeliosDisk));
-            if(tiles && lunar && shine.Active) {
+            if(probe) {
+                float applied=local ? _planetLighting.AppliedShine : 0;
+                float floorAmb=Mathf.Max(0,savedAmbient-applied);
+                _moonData[36]=floorAmb;
+                _moonData[37]=MoonProbeAmbient;
+                if(lunar) _ashAmbient=savedAmbient;
+                else _tosAmbient=savedAmbient;
+            }
+            if(tiles && shine.Active) {
                 Material terrain=_landscapeMaterial(_landscape);
-                _tileFrame=Time.frameCount;
-                _lastTileAmbient=terrain.HasProperty(SurfaceAmbient) ? terrain.GetFloat(SurfaceAmbient) : 0;
-                if (_lastTileAmbient>0) {
+                if(lunar) _tileFrame=Time.frameCount;
+                float tileAmb=terrain.HasProperty(SurfaceAmbient) ? terrain.GetFloat(SurfaceAmbient) : 0;
+                if(lunar) _lastTileAmbient=tileAmb;
+                if (tileAmb>0) {
                     shine.A.Write(_moonData,20);
                     shine.B.Write(_moonData,28);
-                    _moonData[38]=_lastTileAmbient;
+                    _moonData[38]=tileAmb;
                     _moonData[39]=_planetLighting.AppliedShine;
                 }
             }
@@ -251,7 +303,11 @@ namespace Radiance
 
         private void ApplyOpposition(Camera c)
         {
-            if(!_armed || !_regolith || _planetLighting==null || _binding.ActiveIndex<0 ||
+            if(!_armed || !_enabled.Value) return;
+            // Sole-owner guard: when BrunetonOrbit owns the frame (_skyQueued),
+            // BrunetonOrbit applies NorenStar tint on both Far and Mid itself.
+            _norenStar.ApplyLightPreCull(c, _binding.StarLight, _skyQueued || _filteredStar);
+            if(!_regolith || _planetLighting==null || _binding.ActiveIndex<0 ||
                !c.targetTexture || _moonCamera || !SystemInfo.usesReversedZBuffer ||
                QualitySettings.activeColorSpace!=ColorSpace.Gamma) return;
             var rt=c.targetTexture;
@@ -271,7 +327,8 @@ namespace Radiance
             try {
                 _tileQueued=false;
                 _tilePass=local && TerrainReady(c);
-                _moonTarget=desktop && !_tilePass ? null : _moonTargets[eye];
+                bool needMoonTarget=!desktop || _tilePass || (_twoPassMoon && (_ashShine.Active || _tosShine.Active));
+                _moonTarget=needMoonTarget ? _moonTargets[eye] : null;
                 if(_moonCommands==null) _moonCommands=new CommandBuffer {name="Radiance moon reflectance"};
                 if(far) {
                     GeometryUtility.CalculateFrustumPlanes(c,_orbitPlanes);
@@ -309,6 +366,7 @@ namespace Radiance
         }
         private void FinishOpposition(Camera camera)
         {
+            _norenStar.RestoreLightPostRender(camera);
             if(camera!=_moonCamera) return;
             Camera.onPostRender-=FinishOpposition;
             if(_moonCommands!=null && _moonCommands.sizeInBytes>0) {
@@ -324,6 +382,7 @@ namespace Radiance
         private void StopMoons()
         {
             Camera.onPreCull-=ApplyOpposition;
+            _norenStar.RestoreLightPostRender();
             FinishOpposition(_moonCamera);
             foreach(var target in _moonTargets) target.Release();
             _moonCommands?.Release();

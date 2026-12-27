@@ -67,6 +67,7 @@ namespace Radiance
         private ConfigEntry<bool> _autoExposure, _neutraliseBlackLift;
         private ConfigEntry<float> _keyValue, _tauLight, _tauDark, _minGain, _maxGain, _evBias;
         private ConfigEntry<float> _vesselFill, _vesselAlbedo, _skyWeight;
+        private readonly NorenStar _norenStar = new NorenStar();
         private ConfigEntry<bool> _driveStarIntensity, _inverseSquare, _driveDistantBodies, _enableHDR;
         private ConfigEntry<float> _stockPeakIntensity, _planetDiscoverSeconds, _planetApplySeconds;
         private ConfigEntry<float> _maxFalloff, _distantTrim, _distantAmbient, _shineOnTerrain;
@@ -417,6 +418,7 @@ namespace Radiance
                 "position. The game models no falloff at all: every body is lit identically " +
                 "regardless of how far out it orbits.");
 
+            _norenStar.Bind(Config);
             _driveDistantBodies = Config.Bind("StarLight", "DriveDistantBodies", true,
                 "Distant planets are not lit by the Unity light at all -- the game pushes " +
                 "CelestialBodyProperties.solidPlanetStarLightIntensity into their materials, " +
@@ -829,6 +831,10 @@ namespace Radiance
             if (_desktop != null && _desktop.IsScene(__instance))
             {
                 _desktop.Sample(__0,"grader input");
+                float wbWeight = (_desktop._insideAir || _desktop._binding.ActiveBodyName == "N31")
+                    ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.08f, 0.15f, _desktop._model.SunUp))
+                    : 0.5f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.05f, 0.2f, _desktop._model.SunUp));
+                _bloom.WhiteBalance(_desktop._norenStar.WhiteBalanceGain(wbWeight));
                 __state=_bloom.PrepareScene(ref __0,__1,_bloomWanted ? _bloomIntensity : 0f,
                     _threshold,_knee,_bloomDownsample,_bloomBlur);
                 if (__state.original != null) _desktop._hdrSubmittedFrame = Time.frameCount;
@@ -1197,8 +1203,9 @@ namespace Radiance
             }
         }
 
-        private void OnEnable() { Camera.onPreCull+=ApplyOpposition; }
-        private void OnDisable() { StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
+        private void OnEnable() { Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; }
+        private void OnDisable() { Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
+        private void RestoreStarLight(Camera c) { _norenStar.RestoreLightPostRender(c); }
 
         private void LateUpdate()
         {
@@ -1280,6 +1287,7 @@ namespace Radiance
             _model.EvaluateLighting(_binding, Settings());
             UpdateBodyShine();
             UpdateAirRush();
+            _norenStar.UpdateOrbits(_binding, Logger);
 
             // Hold exposure while inspecting the components. Never meter a diagnostic.
             if (!DesktopOnly() || _airFrame<Time.frameCount-1 || !_unifiedFrame || _stockOverride)
@@ -1780,7 +1788,8 @@ namespace Radiance
                 _distantAmbient.Value * Probe.Scale(Probe.Channel.TerrainAmbient),
                 ActiveBodyNightFactor(),
                 ShineRatio(),
-                _useBruneton.Value && UnifiedAir && !_stockOverride);
+                _useBruneton.Value && UnifiedAir && !_stockOverride,
+                _norenStar.StarTintGamma);
             _tracePlanets = false;
         }
 

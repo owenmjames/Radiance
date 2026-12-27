@@ -14,3 +14,4 @@ g++ -std=c++17 -O2 -I"$root" generate.cpp "$root"/atmosphere/model.cc -lepoxy -o
 EGL_PLATFORM=surfaceless "$root"/generate
 # Mineral dust is now coupled directly into the 4-order scattering solve above;
 # do not run dust.py to pack duplicate uncoupled extinction into transmittance alpha.
+python3 ../tools/compute_n31_profile.py .
