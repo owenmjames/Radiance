@@ -79,7 +79,7 @@ The ambient probe lights ships and stations. Nearby terrain depends on material 
 
 **Done when** the direction, color and intensity of reflected light follow the visible sunlit portion of each body—on vessels, terrain **and** neighboring celestial bodies—without a jump between surface flight and orbit.
 
-### Ashir debugging plan
+### Ashir and Telios debugging plan
 
 Start with the terrain mismatch. The limb has a working desktop workaround in `d2e1bcc`. Local reference captures are in `../live-results/shine0502/` outside Git.
 
@@ -89,6 +89,12 @@ Start with the terrain mismatch. The limb has a working desktop workaround in `d
 2. At 20 km, instrument `Opposition.cs` in `QueueMoon`. Log the landscape shader name, whether the ambient property exists, its material value and any per-batch override. Check the depth mask over the sampled crater. A zero reading currently conflates a missing property with a real zero. The GPU test uses a nonzero floor.
 3. With bounce off, compare `shine 0` and `shine 1` to isolate probe lighting. Trace the scalar through `PlanetLighting.cs` and the actual terrain draw before choosing where to apply RGB. Avoid counting the same light twice.
 4. Repeat in both directions with extra samples around 200 km. Compare the on/off RGB difference over the same crater at matched framing. Check for a step in brightness or hue as tile coverage changes and verify that disabling bounce restores the original terrain.
+
+**Telios cross-check**
+
+- The 0.50.2 ship sweep at 0°, −18°, looking straight down, reproduced the weak close-range response. Local captures are under `../live-results/shine0502/telios/` (0.05×, off/N31/all) and `high/` (1×, off/all). Exclude the camera-only 150 km pair in the parent directory.
+- At 1×, full-frame RGB was identical with bounce off and on at 20 and 65 km. The central 400 × 400 mean red increase was 0.047, 0.106, 0.201, 0.470 and 1.908 on an 8-bit scale at 120, 150, 185, 265 and 450 km respectively. The reported scalar stayed near 0.00053 with bounce on.
+- [ ] Instrument both bodies before comparing material inputs. `QueueMoon` updates tile telemetry only for Ashir, so Telios reporting `tiles=False` says nothing about coverage. Both the packet writer and the HLSL tile RGB correction exclude Telios. Log the actual tile mask, globe opacity and material ambient independently through the transition. Test whether the increasing response follows the globe fade or the altitude-dependent night floor.
 
 **Colored night limb**
 
