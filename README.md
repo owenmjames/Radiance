@@ -1,6 +1,6 @@
 # Radiance for Flight of Nova
 
-Radiance is a work-in-progress lighting and atmosphere mod for *Flight of Nova*. The goal is to make N31 feel like the same world from the runway, low orbit, and the surface of its moons.
+Radiance is a work-in-progress lighting and atmosphere mod for *Flight of Nova*. The goal is to make the game look as immersive as possible without sacrificing performance or changing the underlying gameplay loop.
 
 [![Sunlight above the thin blue rim of N31, with the desert visible below](docs/images/n31-orbit.jpg)](docs/images/n31-orbit.jpg)
 
