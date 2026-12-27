@@ -90,7 +90,33 @@ cbuffer Orbit : register(b1) {
     float4 firstRay;
     float4 across;
     float4 rowStep;
+    float4 sourceA, fluxA, sourceB, fluxB; // receiver radii and phase-weighted diffuse ratios
+    float4 ambient; // xy globe, zw terrain (total material ambient, applied scalar bounce)
+
 };
+// Projected solid angle / pi of a disk above the local horizon.
+// Positions are relative to the receiving world's centre, never its impostor.
+float3 reflected(float3 n, float4 body, float3 flux) {
+    float3 delta=body.xyz-n;
+    float invD=rsqrt(max(dot(delta,delta),1e-8));
+    float radius=body.w*invD;
+    return flux*(radius*radius*saturate(dot(n,delta)*invD));
+}
+
+// SolidPlanetGamma multiplies its textured surface by (N.L + ambient).
+// Replace only the scalar bounce already applied to the active globe.
+// Preserve the texture and the common exposure without adding another light pass.
+float3 globeShine(float3 rgb, float3 n, float mu) {
+    // The analytic sphere and the textured mesh disagree at grazing light.
+    // Never divide sunlit relief or twilight by the tiny night floor.
+    // Restore the stock response smoothly before the geometric terminator.
+    if (sourceA.w+sourceB.w<=0 || mu>=-.02) return rgb;
+    float3 bounce=reflected(n,sourceA,fluxA.rgb)+reflected(n,sourceB,fluxB.rgb);
+    float denom=ambient.x;
+    float3 change=(bounce-ambient.y)*(1-smoothstep(-.105,-.02,mu));
+    return rgb*max(0,1+change/max(denom,1e-6));
+}
+
 Texture2D<float4> transmission : register(t2);
 Texture3D<float4> scattering : register(t3);
 float texel(float x,float size) { return (0.5+saturate(x)*(size-1.0))/size; }
@@ -310,6 +336,10 @@ float4 atmosphere(Varying v, out float z, bool unified) {
             if (!mid) {
                 // The globe already has a day/night falloff. Soften the
                 // second attenuation without lighting the shadow side.
+                if (ground && sourceA.w+sourceB.w>0 && abs(length(hit)-R)<2) {
+                    float3 n=normalize(hit);
+                    surface=decodeScene(globeShine(max(base.rgb,0)/gain,n,dot(n,sun.xyz)));
+                }
                 surfaceIllumination(hit,sun.xyz,direct,sky);
                 float3 lighting=direct+sky;
                 float3 factor=lerp(lighting,sqrt(max(0,lighting))*1.14,visible);
@@ -559,6 +589,40 @@ float opposition(float3 dir, bool isLunar) {
     return opp;
 }
 
+// At the lunar terminator the analytic sphere cannot distinguish lit relief
+// from ambient-only albedo. Bound the additive bounce by a nearby night
+// sample, reprojected into this eye. Reject sky and unrelated depth layers.
+float3 lunarShine(float3 rgb,float3 n,float mu0,float t) {
+    if (sourceA.w+sourceB.w<=0 || mu0>=.025 || ambient.x<=0) return rgb;
+    float3 albedo=rgb;
+    if (mu0>-.055) {
+        float3 x=across.xyz, y=rowStep.xyz;
+        float3 axis=cross(x,y);
+        float det=dot(firstRay.xyz,axis);
+        if (abs(det)<1e-8) return globeShine(rgb,n,mu0);
+        uint w,h;
+        source.GetDimensions(w,h);
+        float footprint=t*max(length(x)/w,length(y)/h);
+        float offset=clamp(.025+2*footprint,.025,.15);
+        float3 refN=normalize(n-(mu0+offset)*sun.xyz);
+        float3 p=refN-observer.xyz;
+        float z=dot(p,axis)/det;
+        if (z<=0 || dot(refN,p)>=0) return globeShine(rgb,n,mu0);
+        float3 diff=p/z-firstRay.xyz;
+        float2 q=float2(dot(diff,x)/dot(x,x),dot(diff,y)/dot(y,y));
+        if (any(q<0) || any(q>=1)) return globeShine(rgb,n,mu0);
+        int3 samplePx=int3(q*float2(w,h),0);
+        float depth=airDepth.Load(samplePx);
+        float expected=firstRay.w/z;
+        if (depth<=0 || abs(depth-across.w-expected)>expected*(.012+3*footprint)/z+6e-8)
+            return globeShine(rgb,n,mu0);
+        float3 night=max(0,source.Load(samplePx).rgb);
+        albedo=lerp(rgb,min(rgb,night),smoothstep(-.055,-.015,mu0));
+    }
+    float3 bounce=reflected(n,sourceA,fluxA.rgb)+reflected(n,sourceB,fluxB.rgb);
+    return max(0,rgb+albedo*((bounce-ambient.y)/ambient.x)*(1-smoothstep(0,.025,mu0)));
+}
+
 float4 regolith(Varying v, out float z)
 {
     z = 1.0;
@@ -583,6 +647,12 @@ float4 regolith(Varying v, out float z)
             float d=firstRay.w*rayLen/max(depth-across.w,1e-10);
             float3 up=normalize(observer.xyz+d*dir);
             float incidence=dot(up,sun.xyz);
+            // Match the globe on night terrain, using the tile material's own floor.
+            if (isLunar && ambient.z>0 && incidence<0) {
+                float3 bounce=reflected(up,sourceA,fluxA.rgb)+reflected(up,sourceB,fluxB.rgb);
+                float night=1-smoothstep(-.055,0,incidence);
+                src.rgb*=max(0,1+night*(bounce-ambient.w)/ambient.z);
+            }
             // Keep the existing tile relief and cast shadows. Only lit
             // material receives the backscatter term. No additive glow.
             float lit=smoothstep(.015,.12,max(src.r,max(src.g,src.b)));
@@ -616,9 +686,13 @@ float4 regolith(Varying v, out float z)
 
     float3 n = h - mu * dir;
     float mu0 = dot(n, sun.xyz);
+    float3 prior=src.rgb;
+    src.rgb=isLunar ? lunarShine(src.rgb,n,mu0,t) : globeShine(src.rgb,n,mu0);
+    // On the full-scale mesh the depth tolerance at grazing incidence can
+    // include the limb fringe. Retain its local scalar, fading the RGB
+    // correction as the reconstructed normal becomes unreliable.
+    if(isLunar && ambient.y>0) src.rgb=lerp(prior,src.rgb,smoothstep(.015,.13,mu));
     if (mu0 <= 0.0) return src;
-
-
 
     // Bounded Lommel-Seeliger correction relative to Lambert (stronger lunar)
     float lsRatio = clamp(1.35 / (mu0 + mu), 0.675, 2.5);

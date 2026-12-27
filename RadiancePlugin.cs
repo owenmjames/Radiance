@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.49.4")]
+    [BepInPlugin(Guid, "Radiance", "0.50.2")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -222,10 +222,8 @@ namespace Radiance
                 "How many bodies get integrated, largest apparent size first. Shadow is " +
                 "still evaluated for every body regardless.");
             _useColourTables = Config.Bind("Planetshine", "UseGameColourTables", true,
-                "Tint planetshine with the game's own per-planet ambientGroundColor " +
-                "tables. Those are authored, day/night aware, written every frame, and " +
-                "completely inert in Skybox ambient mode -- the closest thing to an " +
-                "art-directed albedo colour the game has.");
+                "Tint reflected light using game ground colors, with a cool atmospheric tint " +
+                "for N31 in orbit. Disable for neutral reflected light.");
             _planetshineOnly = Config.Bind("Planetshine", "PlanetshineOnly", false,
                 "DEBUG. Drop the stock sky ambient and show planetshine alone, so its " +
                 "direction and colour can be checked against where the planet actually is.");
@@ -635,7 +633,7 @@ namespace Radiance
             _vrBias = Config.Bind("Exposure", "CockpitVREVBias", _evBias.Value,
                 "Independent cockpit VR exposure bias in stops. F1 brightens and F2 darkens while flying in VR.");
             _bias = _evBias.Value;
-            Logger.LogInfo($"Radiance 0.49.4 loading. {_brighterKey.Value}/{_darkerKey.Value} " +
+            Logger.LogInfo($"Radiance 0.50.2 loading. {_brighterKey.Value}/{_darkerKey.Value} " +
                            $"adjust exposure, {_toggleOverlayKey.Value} toggles the overlay, " +
                            $"{_dumpKey.Value} dumps the model.");
             StartCoroutine(BringUp());
@@ -1278,6 +1276,7 @@ namespace Radiance
             _model.PrepareGeometry(_binding, _lastCameraPos);
             _starIrradianceNow = StarIrradiance();
             _model.EvaluateLighting(_binding, Settings());
+            UpdateBodyShine();
 
             // Hold exposure while inspecting the components. Never meter a diagnostic.
             if (!DesktopOnly() || _airFrame<Time.frameCount-1 || !_unifiedFrame || _stockOverride)
@@ -1609,6 +1608,9 @@ namespace Radiance
         private float ShineRatio()
         {
             if (!ShineEnabled) return 0f;
+            // In this system local tiles use the same incident light as the globe.
+            if (_n31Shine.Known || _ashShine.Known || _tosShine.Known)
+                return _n31Shine.Local+_ashShine.Local+_tosShine.Local;
             float response = Mathf.Max(0f, _shineOnTerrain.Value)
                              * Probe.Scale(Probe.Channel.Planetshine);
             if (response <= 0f) return 0f;
@@ -2131,7 +2133,7 @@ namespace Radiance
             BodyReport top = _model.Reports.Count > 0 ? _model.Reports[0] : default(BodyReport);
 
             _overlayText =
-                $"RADIANCE 0.49.4 armed={_armed}  ambient={(_driveAmbient ? "on" : "OFF")}" +
+                $"RADIANCE 0.50.2 armed={_armed}  ambient={(_driveAmbient ? "on" : "OFF")}" +
                 $"{_conflictNote}  " +
                 $"exposure={(_graderPatched && _autoExposure.Value ? "on" : "off")}\n" +
                 $"star  sun01={_binding.Sun01:F2}  eclipse={_model.EclipseFactor:F2}  " +
@@ -2310,7 +2312,7 @@ namespace Radiance
 
         private void Dump()
         {
-            Logger.LogInfo("=========== RADIANCE 0.49.4 MODEL ===========");
+            Logger.LogInfo("=========== RADIANCE 0.50.2 MODEL ===========");
             Logger.LogInfo($"armed={_armed} ambientAdapter={_driveAmbient} " +
                            $"eclipseAdapter={(_starPatched && _applyEclipse.Value)}");
             Logger.LogInfo($"types: sun={Name(_binding.SunType)} atmo={Name(_binding.AtmoType)} " +

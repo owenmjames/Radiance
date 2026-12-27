@@ -79,7 +79,7 @@ namespace Radiance
         private void ResetLive()
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
-            _liveSkyFill=_liveShine=true;
+            _liveSkyFill=_liveShine=true; _shineSource="all"; _nextPlanetApply=0;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
             if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
@@ -144,7 +144,15 @@ namespace Radiance
                     case "skystrength": _skyStrength=Number(arg,0,1); break;
                     case "daymeter": _dayMeter=Number(arg,0,1); break;
                     case "skyfill": _liveSkyFill=Number(arg,0,1)>.5f; break;
-                    case "shine": _liveShine=Number(arg,0,1)>.5f; break;
+                    case "bounce":
+                        if (arg=="") {
+                            Reply($"OK source={_shineSource} N31={_n31Shine} ASH={_ashShine} TOS={_tosShine} tiles={_tileFrame>=Time.frameCount-1} tileAmbient={_lastTileAmbient:G5} applied={_planetLighting.AppliedShine:G5} lastAmbient={_n31Ambient:G5}/{_ashAmbient:G5}/{_tosAmbient:G5}");
+                            return;
+                        }
+                        if (arg!="all" && arg!="off" && arg!="N31" && arg!="ASH" && arg!="TOS")
+                            throw new ArgumentException("bounce all/off/N31/ASH/TOS");
+                        _shineSource=arg; _nextPlanetApply=0; break;
+                    case "shine": _liveShine=Number(arg,0,1)>.5f; _nextPlanetApply=0; break;
                     case "surge": _surgeStrength=Number(arg,0,1); break;
                     case "regolith": _regolith=Number(arg,0,1)>.5f; break;
                     case "glint": _liveGlint=Number(arg,0,1); break;

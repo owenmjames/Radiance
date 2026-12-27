@@ -75,7 +75,7 @@ namespace Radiance
     // Each sample is then projected into SH L2, which is the right basis
     // for a source this large. SH is diffuse-only; the specular glint of
     // a planet on a hull needs a proxy light and is not in this version.
-    internal sealed class SceneModel
+    internal sealed partial class SceneModel
     {
         public SphericalHarmonicsL2 Planetshine;
         public float EclipseFactor = 1f;
@@ -292,6 +292,9 @@ namespace Radiance
             r.AngRadDeg = Mathf.Asin(sinTheta) * Mathf.Rad2Deg;
 
             r.Tint = s.UseColourTables ? g.BodyTint(c.Index, SunUp) : Color.white;
+            bool tintAir=s.UseColourTables && _info[c.Index].Code=="N31";
+            float phaseIndex=tintAir ? ReflectedColour.PhaseIndex(Vector3.Dot(-toBody,StarDir)) : 0;
+            Color ground=r.Tint, weightedTint=Color.clear;
             if (!integrate) return r;
 
             // Solid angle of the visible cap, split evenly across samples.
@@ -367,10 +370,14 @@ namespace Radiance
                 litSum += 1f / n;
                 totalE += radiance * w;
 
+                // depth is the cosine of the outgoing ray at the sampled surface.
+                Color tint=tintAir ? ReflectedColour.N31(ground,d-c.Radius,phaseIndex,depth) : ground;
+                if (tintAir) weightedTint+=tint*(radiance*w);
                 Planetshine.AddDirectionalLight(s.FlipProbeDirections ? -dir : dir,
-                                                r.Tint, radiance * w * s.Gain);
+                                                tint, radiance * w * s.Gain);
             }
 
+            if (tintAir && totalE>0) r.Tint=weightedTint/totalE;
             r.Irradiance = totalE;
             r.LitFraction = litSum;
             r.MeanRadiance = omega > 1e-9f ? totalE / omega : 0f;

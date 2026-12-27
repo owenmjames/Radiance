@@ -12,11 +12,11 @@ typedef unsigned short Half;
 static unsigned char lut[8519680+8192];
 __declspec(dllimport) HRESULT MoonNew(ID3D11Texture2D*,ID3D11Texture2D*,ID3D11Texture2D*,void**);
 __declspec(dllimport) HRESULT OrbitNewDepth(ID3D11Texture2D*,ID3D11Texture2D*,unsigned char*,int,void**);
-__declspec(dllimport) void *OrbitQueue(void*,float*);
+__declspec(dllimport) void *OrbitQueue40(void*,float*);
 __declspec(dllimport) void *OrbitCallback(void);
 __declspec(dllimport) LONG OrbitStatus(void*);
 __declspec(dllimport) void OrbitRelease(void*);
-__declspec(dllimport) UINT_PTR AirReserve(void*,float*);
+__declspec(dllimport) UINT_PTR AirReserve40(void*,float*);
 __declspec(dllimport) void AirDiscard(UINT_PTR);
 __declspec(dllimport) void *AirOnceCallback(void);
 static Half pixels[512][512][4];
@@ -131,7 +131,7 @@ void mainCRTStartup(void) {
     Half reference[2];
     for(int body=1;body<=2;body++) for(int scale=1;scale<=1000;scale*=1000) {
         // Synthetic moon regolith under unifiedPS: only depth 1/14 should brighten.
-        float moon[20]={0,0,-15,-1, 0,0,-1,1, 0,0,1,1, 0,0,0,0, 0,0,0,61};
+        float moon[40]={0,0,-15,-1, 0,0,-1,1, 0,0,1,1, 0,0,0,0, 0,0,0,61};
         moon[3]=-(float)body;
         // Same apparent size, fixed camera near plane, 1000x larger mesh.
         moon[11]=1.f/scale;
@@ -145,7 +145,7 @@ void mainCRTStartup(void) {
         }
         ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)depth,0,NULL,depthData,2048,0);
         ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
-        sky(0,OrbitQueue(orbit,moon));
+        sky(0,OrbitQueue40(orbit,moon));
         if(OrbitStatus(orbit)!=1) ExitProcess(68);
         ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
         D3D11_MAPPED_SUBRESOURCE m;
@@ -160,6 +160,30 @@ void mainCRTStartup(void) {
             for(int x=1;x<4;x++) if(SAMPLE(x,0,c)!=0x3800) ExitProcess(70);
         }
         ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+        // Night disk: reflector A is above the horizon, B is below it.
+        // Swap them, then hide both. Depth mismatches must remain unchanged.
+        moon[6]=1;
+        moon[23]=moon[31]=1;
+        moon[24]=moon[34]=.1f;
+        moon[36]=.001f;
+        // Fourth case puts a lit reflector over a pixel on the solar terminator.
+        // Sunlit relief must never be amplified by the inverse ambient floor.
+        for(int side=0;side<4;side++) {
+            if(side==3) { moon[4]=1; moon[6]=0; }
+            moon[22]=side==0 || side==3 ? -11 : 11;
+            moon[30]=side==1 ? -11 : 11;
+            ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+            sky(0,OrbitQueue40(orbit,moon));
+            ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+            CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+            for(int c=0;c<4;c++) {
+                int lit=(side==0 && c==0)||(side==1 && c==2);
+                int value=SAMPLE(0,0,c);
+                if(lit ? (value<0x3bfe || value>0x3c01) : value!=0x3800) ExitProcess(80);
+                for(int x=1;x<4;x++) if(SAMPLE(x,0,c)!=0x3800) ExitProcess(81);
+            }
+            ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+        }
         for(int x=0;x<4;x++) depthData[0][x]=saved[x];
         ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)depth,0,NULL,depthData,2048,0);
     }
@@ -177,10 +201,10 @@ void mainCRTStartup(void) {
         void *surface=NULL;
         CHECK(MoonNew(tex,depth,tiles,&surface));
         for(int body=1;body<=2;body++) for(int surge=0;surge<=1;surge++){
-            float local[20]={0,0,-1.0001f,-2-body, 0,0,-1,surge, 0,0,1,.0000125f, 0,0,0,0, 0,0,0,65};
+            float local[40]={0,0,-1.0001f,-2-body, 0,0,-1,surge, 0,0,1,.0000125f, 0,0,0,0, 0,0,0,65};
             for(int x=0;x<5;x++)for(int c=0;c<4;c++)pixels[0][x][c]=x==2?0x2000:0x3800;
             ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
-            sky(0,OrbitQueue(surface,local));
+            sky(0,OrbitQueue40(surface,local));
             ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
             D3D11_MAPPED_SUBRESOURCE m;
             CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
@@ -191,6 +215,18 @@ void mainCRTStartup(void) {
                 SAMPLE(3,0,0)!=0x3800 || SAMPLE(0,0,3)!=0x3800) ExitProcess(74);
             ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
         }
+        // Same night source and reference ambient as the globe test. The
+        // overlapping ship and missing terrain must retain their original RGB.
+        float nightTile[40]={0,0,-1.0001f,-3, 0,0,1,1, 0,0,1,.0000125f, 0,0,0,0, 0,0,0,65};
+        nightTile[22]=-11; nightTile[23]=1; nightTile[24]=.1f; nightTile[38]=.001f;
+        ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+        sky(0,OrbitQueue40(surface,nightTile));
+        ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+        D3D11_MAPPED_SUBRESOURCE m;
+        CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+        if(SAMPLE(0,0,0)<0x3bfe || SAMPLE(0,0,0)>0x3c01 || SAMPLE(0,0,1)!=0x3800 ||
+           SAMPLE(1,0,0)!=0x3800 || SAMPLE(3,0,0)!=0x3800) ExitProcess(83);
+        ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
         OrbitRelease(surface);
         // Unity OpenXR uses independent gamma targets. Move the asymmetric
         // frustum across a plane and check that the peak follows -sun.
@@ -213,8 +249,8 @@ void mainCRTStartup(void) {
             ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)depth,0,NULL,plane,2048,0);
             ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tiles,0,NULL,plane,2048,0);
             CHECK(MoonNew(eyeTex,depth,tiles,&surface));
-            float rays[20]={0,0,-1.0001f,-3,0,0,-1,1,-(peak+.5f)/512,0,1,.0000125f,1,0,0,0,0,0,0,65};
-            sky(0,OrbitQueue(surface,rays));
+            float rays[40]={0,0,-1.0001f,-3,0,0,-1,1,-(peak+.5f)/512,0,1,.0000125f,1,0,0,0,0,0,0,65};
+            sky(0,OrbitQueue40(surface,rays));
             ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)readEye,(ID3D11Resource*)eyeTex);
             D3D11_MAPPED_SUBRESOURCE m;
             CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)readEye,0,D3D11_MAP_READ,0,&m));
@@ -231,8 +267,27 @@ void mainCRTStartup(void) {
         for(int x=0;x<5;x++) depthData[0][x]=0;
         ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)depth,0,NULL,depthData,2048,0);
     }
+    // N31 from above its night hemisphere. Two moons on opposite sides.
+    Half dark=0;
+    for(int side=0;side<3;side++) {
+        float night[40]={0,0,7120,-1, 0,0,-1,1, 0,0,-1,1, 0,0,0,0, 0,0,0,0};
+        night[22]=side==1 ? 11 : -11;
+        night[30]=side==2 ? 11 : -11;
+        night[23]=night[31]=1;
+        night[24]=night[32]=.1f;
+        night[36]=.001f;
+        for(int c=0;c<4;c++) pixels[0][0][c]=0x3000;
+        ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+        sky(0,OrbitQueue40(orbit,night));
+        ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+        D3D11_MAPPED_SUBRESOURCE m;
+        CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+        if(!side) dark=SAMPLE(0,0,0);
+        else if(SAMPLE(0,0,0)<=dark) ExitProcess(82);
+        ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+    }
     // Orbit at 760 km, looking down, sun overhead. Off-disk corners.
-    float params[20]={0,0,7120,1, 0,0,1,1, -3,-3,-1,1.5f, 6,0,0,-.00008333f, 0,6,0,0};
+    float params[40]={0,0,7120,1, 0,0,1,1, -3,-3,-1,1.5f, 6,0,0,-.00008333f, 0,6,0,0};
     int boundary=0, prior[3]={0};
     for(int k=0;k<70;k++) {
         for(int y=0;y<512;y++)for(int x=0;x<512;x++)for(int c=0;c<3;c++)
@@ -450,14 +505,14 @@ void mainCRTStartup(void) {
         ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
         if(k==12 || k>=20){
             void (*once)(int,UINT_PTR)=AirOnceCallback();
-            UINT_PTR ticket=AirReserve(orbit,params);
+            UINT_PTR ticket=AirReserve40(orbit,params);
             if(!ticket)ExitProcess(32);
             if(k==61) CHECK(OrbitReload(orbit,orbitPS,sizeof orbitPS));
 
             if(k==69) OrbitRelease(orbit);
             once(0,ticket); once(0,ticket); AirDiscard(ticket);
             if(k==61) CHECK(OrbitReload(orbit,NULL,0));
-        } else sky(0,OrbitQueue(orbit,params));
+        } else sky(0,OrbitQueue40(orbit,params));
         if(k<69 && OrbitStatus(orbit)!=1)ExitProcess(15);
         ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
         D3D11_MAPPED_SUBRESOURCE m;

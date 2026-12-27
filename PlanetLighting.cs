@@ -637,6 +637,8 @@ namespace Radiance
             }
         }
 
+        internal float AppliedShine => Mathf.Max(0,_lastShine);
+
         private static bool Near(float a, float b)
         {
             if (float.IsNaN(b)) return false;

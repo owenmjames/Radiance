@@ -12,12 +12,12 @@ namespace Radiance
     {
         [DllImport("RadianceBloom")] private static extern int OrbitNewDepth(IntPtr tex,IntPtr depth,byte[] lut,int size,out IntPtr state);
         [DllImport("RadianceBloom")] private static extern IntPtr OrbitCallback();
-        [DllImport("RadianceBloom")] private static extern IntPtr OrbitQueue(IntPtr state,float[] values);
+        [DllImport("RadianceBloom")] private static extern IntPtr OrbitQueue40(IntPtr state,float[] values);
         [DllImport("RadianceBloom")] private static extern void OrbitCancel(IntPtr frame);
         [DllImport("RadianceBloom")] private static extern void OrbitRelease(IntPtr state);
         [DllImport("RadianceBloom")] private static extern int OrbitStatus(IntPtr state);
 
-        [DllImport("RadianceBloom")] private static extern IntPtr AirReserve(IntPtr state,float[] values);
+        [DllImport("RadianceBloom")] private static extern IntPtr AirReserve40(IntPtr state,float[] values);
         [DllImport("RadianceBloom")] private static extern void AirDiscard(IntPtr ticket);
         [DllImport("RadianceBloom")] private static extern IntPtr AirOnceCallback();
         private ConfigEntry<bool> _useBruneton, _continuousAir, _physicalAir;
@@ -80,7 +80,7 @@ namespace Radiance
         private bool _stockOverride, _orbitFailed, _skyQueued, _confirmedOrbit;
         private IntPtr _orbitState, _orbitCallback;
         private CommandBuffer _airCommands;
-        private readonly float[] _airData=new float[20];
+        private readonly float[] _airData=new float[FrameFloats];
         private float _airNotice;
         private int _airView;
         private static readonly string[] AirViews={
@@ -281,6 +281,7 @@ namespace Radiance
                 // pass for terrain blends and the separate in-air Mid pass.
                 _earlyFarAir=distant || (UnifiedLocal && !_insideAir &&
                     globeOpacity>=1f && Drawable(_airOwner) && _airOwner.sharedMaterial);
+                WriteShine(_airData,_earlyFarAir && _unifiedFrame ? _n31Shine : default,_airOwner);
                 _skyQueued=true;
                 Camera.onPreCull+=HideLegacySky;
                 Camera.onPostRender+=CompositeAir;
@@ -304,7 +305,7 @@ namespace Radiance
         {
             int slot=_nextTicket++ & 15;
             if (_tickets[slot]!=IntPtr.Zero) AirDiscard(_tickets[slot]);
-            IntPtr id=_tickets[slot]=AirReserve(state==IntPtr.Zero?_orbitState:state,packet);
+            IntPtr id=_tickets[slot]=AirReserve40(state==IntPtr.Zero?_orbitState:state,packet);
             if (id==IntPtr.Zero) throw new OutOfMemoryException();
             commands.IssuePluginEventAndData(_once,0,id);
         }
@@ -455,7 +456,7 @@ namespace Radiance
             try
             {
                 _airCommands.Clear();
-                var packet=OrbitQueue(_orbitState,_airData);
+                var packet=OrbitQueue40(_orbitState,_airData);
                 if(packet==IntPtr.Zero) throw new OutOfMemoryException();
                 try
                 {

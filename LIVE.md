@@ -1,4 +1,4 @@
-# Radiance 0.49.2 desktop testing
+# Radiance 0.50.0 desktop testing
 
 See the [Radiance roadmap](ROADMAP.md) for the next milestones and their verification criteria.
 
@@ -79,6 +79,16 @@ Only use this in undocked free flight outside menus at normal time. These comman
 ```
 
 Use the same body, latitude, longitude, km and heading as goto. The final argument is orbit or rest. Rest pauses at zero relative velocity and the vessel will fall on resume. Allow clearance for terrain and check the destination before resuming. Return swaps position and velocity with the previous point on this vessel. It cannot undo collisions, time or mission changes. Reset releases pause without returning the vessel.
+
+## Celestial planetshine
+
+Use `./live.py bounce` to inspect the source filter, relative positions, radii,
+phase-weighted RGB coefficients and last sampled material ambients (N31, ASH, TOS).
+With exposure held, compare `bounce off`, `bounce ASH`, `bounce TOS` and
+`bounce all` at `goto N31 0 midnight 18000 0 -90`. For the reverse direction,
+compare `bounce off` and `bounce N31` at `phase ASH -110 6`.
+The filter affects terrain and globes only. The master `shine 0` disables the
+vessel probe as well. Restore `bounce all`, `camera off` and the previous exposure hold.
 
 ## Opposition testing
 

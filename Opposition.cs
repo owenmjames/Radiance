@@ -16,7 +16,7 @@ namespace Radiance
 
         private bool _regolith=true;
         private CommandBuffer _moonCommands;
-        private readonly float[] _moonData=new float[20];
+        private readonly float[] _moonData=new float[FrameFloats];
 
         // Telemetry only. Disk average of 1/(1+(angle/width)^2) on the tangent plane.
         // Narrow features dilute as the apparent disk grows. This is a
@@ -191,6 +191,9 @@ namespace Radiance
                 SgtLandscape.batchMeshes[0] && _landscape.batches.Count>0;
         }
 
+        private float _lastTileAmbient;
+        private int _tileFrame=-100;
+
         private void QueueMoon(Vector3 observer,float units,Vector3 sun,bool lunar,bool local,bool tilesOnly=false)
         {
             bool tiles=local && _tilePass;
@@ -214,6 +217,20 @@ namespace Radiance
             SetAirVector(0,observer,(lunar ? -1 : -2)-(tilesOnly ? 2 : 0),_moonData);
             SetAirVector(4,sun,_surgeStrength,_moonData);
             SetRays(c,units,tiles ? 65 : 61,_moonData);
+            BodyShine shine=lunar ? _ashShine : _tosShine;
+            WriteShine(_moonData,tilesOnly ? default : shine,
+                local ? _planetLighting.FullScaleSurface : (lunar ? _planetLighting.AshirDisk : _planetLighting.TeliosDisk));
+            if(tiles && lunar && shine.Active) {
+                Material terrain=_landscapeMaterial(_landscape);
+                _tileFrame=Time.frameCount;
+                _lastTileAmbient=terrain.HasProperty(SurfaceAmbient) ? terrain.GetFloat(SurfaceAmbient) : 0;
+                if (_lastTileAmbient>0) {
+                    shine.A.Write(_moonData,20);
+                    shine.B.Write(_moonData,28);
+                    _moonData[38]=_lastTileAmbient;
+                    _moonData[39]=_planetLighting.AppliedShine;
+                }
+            }
             if(_once==IntPtr.Zero) _once=AirOnceCallback();
             IssueOnce(cmd,_moonData,_moonTarget?.state ?? IntPtr.Zero);
         }

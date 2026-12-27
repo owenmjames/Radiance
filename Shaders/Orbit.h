@@ -17,7 +17,7 @@ typedef struct Orbit {
 } Orbit;
 // Only Unity's main thread queues frames and replaces programs. Each queued
 // draw owns the selected shader until its render callback or cancellation.
-typedef struct { Orbit *o; ID3D11PixelShader *program; float data[20]; } OrbitFrame;
+typedef struct { Orbit *o; ID3D11PixelShader *program; float data[40]; } OrbitFrame;
 API HRESULT OrbitReload(Orbit *o, const unsigned char *code, int bytes) {
     if (!o) return E_INVALIDARG;
     if (!code && !bytes) { code=unifiedPS; bytes=sizeof unifiedPS; }
@@ -103,7 +103,7 @@ static HRESULT orbitSetup(Orbit *o, ID3D11Device *dev, const unsigned char *tabl
     TRY(ID3D11Device_CreateVertexShader(dev,vertex,sizeof vertex,NULL,&o->vs));
     TRY(ID3D11Device_CreatePixelShader(dev,orbitPS,sizeof orbitPS,NULL,&o->ps));
     TRY(ID3D11Device_CreatePixelShader(dev,unifiedPS,sizeof unifiedPS,NULL,&o->unified));
-    D3D11_BUFFER_DESC bd={.ByteWidth=80,.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_CONSTANT_BUFFER};
+    D3D11_BUFFER_DESC bd={.ByteWidth=160,.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_CONSTANT_BUFFER};
     TRY(ID3D11Device_CreateBuffer(dev,&bd,NULL,&o->params));
     D3D11_SAMPLER_DESC sd={.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
         .AddressU=D3D11_TEXTURE_ADDRESS_CLAMP,.AddressV=D3D11_TEXTURE_ADDRESS_CLAMP,
@@ -173,14 +173,14 @@ API HRESULT MoonNew(ID3D11Texture2D *tex,IUnknown *depth,IUnknown *terrain,Orbit
     return hr;
 }
 API LONG OrbitStatus(Orbit *o) {return __atomic_load_n(&o->error,__ATOMIC_ACQUIRE);}
-API OrbitFrame *OrbitQueue(Orbit *o,const float *data) {
+API OrbitFrame *OrbitQueue40(Orbit *o,const float *data) {
     OrbitFrame *f=HeapAlloc(GetProcessHeap(),0,sizeof *f);
     if(!f) return NULL;
     InterlockedIncrement(&o->refs);
     f->o=o;
     f->program=data[3]<0 ? o->unified : o->ps;
     ID3D11PixelShader_AddRef(f->program);
-    for(int i=0;i<20;i++) f->data[i]=data[i];
+    for(int i=0;i<40;i++) f->data[i]=data[i];
     return f;
 }
 API void OrbitCancel(OrbitFrame *f) {
@@ -232,8 +232,8 @@ static OrbitFrame *takeAir(UINT_PTR id) {
     ReleaseSRWLockExclusive(&airLock);
     return f;
 }
-API UINT_PTR AirReserve(Orbit *o,const float *data){
-    OrbitFrame *f=OrbitQueue(o,data);
+API UINT_PTR AirReserve40(Orbit *o,const float *data){
+    OrbitFrame *f=OrbitQueue40(o,data);
     if(!f) return 0;
     AcquireSRWLockExclusive(&airLock);
     UINT_PTR key=++airSeq;

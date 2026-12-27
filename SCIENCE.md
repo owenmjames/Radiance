@@ -201,11 +201,43 @@ such.
     time (crushing flight night sides from ~`25/255` to `1/255`). Shared assets
     are now left untouched when `viaBlock` is true, and ambient baselines are
     cached by `(bodyIndex, normalizedMaterialName, property)`.
-  - **Scope gap (body-to-body planetshine):** Distant celestial bodies do not
-    yet receive reflected irradiance from neighboring bodies (e.g., N31-shine /
-    Earthshine on crescent Ashir's shadowed hemisphere); they still rely on a
-    flat `DistantNightSideScale` ratio. Tracked under Milestone 3 in
-    [ROADMAP.md](ROADMAP.md).
+  - **Body-to-body light (0.50.0).** `BodyShine.cs` uses true relative positions
+    in receiver radii. Each neighbour contributes a single Lambertian bounce
+    relative to direct sunlight. For Bond albedo A, source radius R, distance
+    d from the surface point, and star–source–receiver angle α, the ratio is
+    `(2A/3) × [sin α + (π−α) cos α]/π × (R/d)² × max(0, n·L)`.
+    Phase uses the receiver centre. Distance and incidence use the surface
+    point. The model assumes parallel sunlight, a small apparent source and
+    no eclipse of the reflector. Daytime game tints are normalized by luminance.
+  - **N31 colour (0.50.2).** Seven fixed-exposure desktop captures replace
+    the previous hand-selected blue. The profile represents apparent in-game
+    colour, including the desktop grade. It is a static calibration, so it
+    does not follow weather, surface rotation or a custom colour grade.
+    To measure again, use a clean N31 view at 2560×1440 with the disk centred
+    and 334 pixels in radius. Hold render scale at 0.004 and set `bounce off`.
+    Use `goto N31 0 noon 14100 0 -90` for `full.png`. Repeat at longitude
+    offsets ±45°, ±90° and ±125° from noon for `p45a/b.png`, `east.png`,
+    `west.png` and `p125a/b.png`. Restore `bounce all` when finished.
+    Run `python3 tools/n31_colour.py CAPTURE_DIRECTORY` with NumPy and Pillow.
+    It averages linearized sRGB by solid angle, converts to the game's gamma
+    space and normalizes luminance. Full-disk RGB ratios were 1.247/0.933/0.933
+    at noon and 0.972/0.982/1.263 at 125°. Hull lighting samples five annuli
+    at each phase. Other worlds use the integrated disk. Colour blends from
+    the ground table over the first 100 km. Beyond 125° the last measured hue
+    is held while the Lambert phase function continues to zero.
+  - **Terrain and globes.** Local materials receive a scalar at the point below
+    the observer. On opaque orbital N31, both moon globes and depth-matched
+    Ashir tiles, the shader replaces this contribution with directional RGB
+    using the material ambient as a texture reference. This requires a nonzero
+    ambient floor. On full-scale Ashir the RGB correction fades to the local
+    scalar at grazing incidence where the silhouette depth is uncertain.
+    At the solar terminator, Ashir limits the reflected term using a nearby
+    night-side sample projected into the same eye and checked
+    against scene depth. This avoids amplifying partly sunlit relief while
+    keeping the shadow side illuminated up to the boundary. If the sample
+    misses the globe, the shader uses the conservative fade used on N31 and
+    Telios (solar cosines −0.105 to −0.02).
+    Keep the current ambient floor pending surface and VR checks.
 - **N31 cloud lighting (`CloudLighting.cs`):** The stock cloud controller
   (`zl`) drives unlit alpha-blended sheets (`Cloud_alpha_blend_lod`) using the
   *vessel's* `hc.nighTimeDetected` flag, leaving clouds warm and sunlit on the

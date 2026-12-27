@@ -2,7 +2,19 @@
 
 Work through these milestones in order. The starting point is Radiance 0.45.4. Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon occlusion throughout.
 
-## Resume here · 0.49.4 · 26 December 2026
+## Resume here · 0.50.2
+
+- [x] Measure the full N31 disk, limb and phase colours and apply them to vessel and celestial planetshine.
+- [x] Add matched Ashir tile and globe GPU tests and reduce the full-scale limb colour artifact.
+- [ ] Recheck the backlit Ashir limb during a real climb, including the 260–550 km range in the 21-12-17 recording.
+
+## Checkpoint · 0.50.0
+
+- [x] Isolate Ashir and Telios over N31 at midnight and N31 over both crescent moons. The stronger N31 reflection was visible on the moons. Each moon changed N31 by at most one 8-bit step in the sampled disk at fixed scale 0.242.
+- [x] Reproduce and fix the bright line on Ashir at −110° phase, six radii and scale 0.055. Retain the GPU regression for the solar terminator.
+- [ ] Compare directional globe light with scalar terrain through descent and ascent, especially N31 at night. Repeat in VR before changing the night floor.
+
+## Checkpoint · 0.49.4 · 26 December 2026
 
 - [x] Verify the shared 1× exposure ceiling after restart (`MaxGain = 1`, `DarkSkyBoostStops = 0`, `gaincap=1`). Compared `gaincap 4` vs `gaincap 1` on the N31 night limb from orbit. Still double-check ship/terrain/stars together during normal flight.
 - [x] Add natural skyglow (airglow) to N31 and diagnose the dark red band along the night limb. The red band is Rayleigh + dust extinction reddening the bright Milky Way/starfield directly behind the limb (amplified sharply at the old `4×` cap). Added a 3-layer stratified night airglow shell in `Shaders/Bloom.hlsl` (~74 km amber Na/weak OH, ~84 km muted OI 557.7 nm green, ~90.5 km faint OI 630 nm rose) verified at 2 km, 160 km, 269 km, 760 km, sunset and noon. See [SCIENCE.md](SCIENCE.md#2-stratified-night-airglow-n31).
@@ -55,10 +67,11 @@ Shaded terrain, buildings and spacecraft should pick up light from the same sky 
 
 ## 3. Planetshine from N31, Ashir and Telios
 
-Radiance already samples reflected sunlight from nearby bodies into the SH L2 ambient probe for ships, stations, and nearby lit objects, and feeds a scalar `ShineRatio()` from *other* bodies into the active body's terrain (`_LocalStarAmbientIntensity`, excluding self-shine as of PR #1). **Distant celestial bodies do not yet receive planetshine**—their shadowed hemispheres currently use only the flat `DistantNightSideScale` floor (no directional, tinted, phase-accurate N31-shine/Earthshine on Ashir's dark side, or moonshine on N31).
+The ambient probe lights ships and stations. Nearby terrain receives scalar reflected light, with directional colour on supported Ashir tiles. The opaque N31 globe and both moon globes receive directional light from their neighbours.
 
 - [x] Give each body its own reflectance (`N31 = 0.30`, `ASH = 0.12`, `TOS = 0.25`) with `Planetshine.Albedo` fallback, and stop `GroundOcclusion` from self-occluding the active planet (fixed the zero-change station test at 760 km). Verified live in PR #1.
-- [ ] Extend planetshine to **celestial bodies themselves** (not just vessels/stations and scalar active-terrain ambient): evaluate body-to-body reflected irradiance from each illuminated neighbor (e.g., full/gibbous N31 lighting crescent Ashir's dark side, and Ashir/Telios weakly lighting N31), weighted by neighbor Bond albedo, visible solid angle, and phase angle. Apply directionally and tinted where supported so the flat `DistantNightSideScale` floor can be reduced toward true starlight.
+- [x] Implement single-bounce illumination between N31, Ashir and Telios. See the [model and limitations](SCIENCE.md#5-planetshine--atmospheric-ambient).
+- [ ] Reassess the distant night floor after confirming surface continuity and flight visibility.
 - [ ] Check that the side of the ship facing the illuminated planet picks up its color. Compare full, half and crescent phases at fixed exposure, then increase distance to check the falloff.
 - [ ] Check the shaded hull, cockpit and night terrain with each source toggled separately. Verify that reflected light fades as the source sets and that switching off planetshine preserves atmospheric fill.
 - [ ] Account for local ground bounce only once when leaving the surface (confirm no jump between `N31Sky.bin` uniform fill and `N31` planetshine across 0–100 km).

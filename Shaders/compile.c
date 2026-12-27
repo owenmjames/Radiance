@@ -1,11 +1,12 @@
 #define COBJMACROS
 #include <d3dcompiler.h>
 #include <stdio.h>
-static char src[32768];
+static char src[65536];
 void mainCRTStartup(void) {
     FILE *f=fopen("Bloom.hlsl","rb");
     if (!f) ExitProcess(2);
     unsigned len=fread(src,1,sizeof src,f);
+    if(len==sizeof src) ExitProcess(4);
     fclose(f);
     const char *names[]={"vertex","extract","reduce","reconstruct","combine","shoulder","orbitPS","unifiedPS"};
     f=fopen("bytecode.h","w");
