@@ -79,6 +79,7 @@ namespace Radiance
     {
         public SphericalHarmonicsL2 Planetshine;
         public float EclipseFactor = 1f;
+        public float ExternalEclipse = 1f;
         // Everything arriving from reflecting bodies, in the same units as
         // StarIrradiance. This is what the ambient probe carries -- and what
         // terrain that cannot read the probe has been missing.
@@ -135,7 +136,7 @@ namespace Radiance
             Planetshine.Clear();
             Reports.Clear();
             _candidates.Clear();
-            EclipseFactor = 1f;
+            ExternalEclipse = EclipseFactor = 1f;
             TotalPlanetshine = 0f;
             StarDistance = -1f;
             StarPosition = Vector3.zero;
@@ -186,6 +187,8 @@ namespace Radiance
                 BodyReport r = Contribute(c, g, s, integrated < cap);
                 if (r.Irradiance > 0f || r.Occluder) Reports.Add(r);
                 TotalPlanetshine += r.Irradiance;
+                if (c.Index!=g.ActiveIndex && r.ShadowFactor<ExternalEclipse)
+                    ExternalEclipse=r.ShadowFactor;
                 if (r.ShadowFactor < EclipseFactor) EclipseFactor = r.ShadowFactor;
                 if (r.SolidAngle > 0f) integrated++;
             }

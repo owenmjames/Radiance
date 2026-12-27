@@ -3,12 +3,16 @@
 #include <stdio.h>
 static char src[65536];
 void mainCRTStartup(void) {
-    FILE *f=fopen("Bloom.hlsl","rb");
+    FILE *f=fopen("SolarFlare.hlsl","rb");
+    if(!f) ExitProcess(2);
+    unsigned prefix=fread(src,1,sizeof src,f);
+    fclose(f);
+    f=fopen("Bloom.hlsl","rb");
     if (!f) ExitProcess(2);
-    unsigned len=fread(src,1,sizeof src,f);
+    unsigned len=prefix+fread(src+prefix,1,sizeof src-prefix,f);
     if(len==sizeof src) ExitProcess(4);
     fclose(f);
-    const char *names[]={"vertex","extract","reduce","reconstruct","combine","shoulder","orbitPS","unifiedPS"};
+    const char *names[]={"vertex","extract","reduce","reconstruct","combine","shoulder","orbitPS","unifiedPS","solarMeter"};
     f=fopen("bytecode.h","w");
     if(!f) ExitProcess(3);
     for(int i=0;i<sizeof names/sizeof names[0];i++) {

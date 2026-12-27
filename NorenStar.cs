@@ -9,7 +9,7 @@ namespace Radiance
     // Main-sequence stellar & orbital model for NOREN_STAR.
     // All planetary distances are preserved; setting N31 (0.10602 AU) to
     // 1.00 S_earth (1361 W/m^2) requires L = 0.01124 L_sun -> M3.2V main-
-    // sequence star: M ~ 0.34 M_sun, R ~ 0.35 R_sun, T_eff ~ 3350 K
+    // sequence star: M ~ 0.34 M_sun, R ~ 0.315 R_sun, T_eff ~ 3350 K
     // (Pecaut & Mamajek 2013).
     //
     // Binds exclusively to un-obfuscated public fields on xo.starSystem_Model
@@ -19,7 +19,7 @@ namespace Radiance
         private const double G = 6.67430e-11;
         private const double SolarMassKg = 1.98847e30;
         private const double AU = 1.495978707e11;
-        private const double N31SemiMajorM = 15.8602e9;
+        private const double N31SemiMajorM = StellarDisk.ReferenceDistance;
         private const double SecondsPerDay = 86400.0;
         private const int StarIndex = 3;
 

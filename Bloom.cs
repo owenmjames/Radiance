@@ -122,15 +122,17 @@ namespace Radiance
             try { Submit(pass,intensity,threshold,knee,downsample,blur,false); }
             finally { if(pass.slot!=null) Graphics.Blit(pass.slot.image,pass.destination); }
         }
+        [DllImport("RadianceBloom")] static extern IntPtr SolarQueue(IntPtr image,float[] parameters);
+        [DllImport("RadianceBloom")] static extern void SolarCancel(IntPtr packet);
         internal Pass PrepareScene(ref RenderTexture source, RenderTexture destination,
-            float intensity,float threshold,float knee,int downsample,int blur)
+            float intensity,float threshold,float knee,int downsample,int blur,float[] solar)
         {
             var pass=Begin(source,ref destination);
             if(pass.slot==null) return default;
             var saved=RenderTexture.active;
             try {
                 Graphics.Blit(source,destination);
-                Submit(pass,intensity,threshold,knee,downsample,blur,true);
+                Submit(pass,intensity,threshold,knee,downsample,blur,true,solar);
                 if(failed) return default;
                 pass.original=source;
                 source=destination;
@@ -139,7 +141,7 @@ namespace Radiance
             catch(Exception e) { Disable(e); return default; }
             finally { RenderTexture.active=saved; }
         }
-        void Submit(Pass pass,float intensity,float threshold,float knee,int downsample,int blur,bool hdr)
+        void Submit(Pass pass,float intensity,float threshold,float knee,int downsample,int blur,bool hdr,float[] solar=null)
         {
             var s=pass.slot;
             if (s==null) return;
@@ -151,6 +153,15 @@ namespace Radiance
                     (QualitySettings.activeColorSpace==ColorSpace.Gamma ? 1<<24 : 0) |
                     (Mathf.Clamp(downsample,1,2)-1)<<25 | (Mathf.Clamp(blur,3,6)-3)<<26;
                 commands.Clear();
+                if(solar!=null) {
+                    var packet=SolarQueue(s.pointer,solar);
+                    if(packet==IntPtr.Zero) throw new OutOfMemoryException();
+                    try {
+                        commands.IssuePluginEventAndData(callback,options | (1<<28) | (1<<29),packet);
+                        Graphics.ExecuteCommandBuffer(commands);
+                    } catch { SolarCancel(packet); throw; }
+                    return;
+                }
                 commands.IssuePluginEventAndData(callback,options | (hdr ? 1<<28 : 0),s.pointer);
                 RetainBloom(s.pointer);
                 try { Graphics.ExecuteCommandBuffer(commands); }

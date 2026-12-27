@@ -128,6 +128,8 @@ The Ashir descent recording (`Screencast From 2026-12-26 11-45-29.mp4`, 00:29–
 
 ## 5. Realistic, occlusion-aware sun flare
 
+[Offline prototype](tools/flare/README.md) available. Desktop solar optics remain off by default pending in-game verification. Check sunset lighting on a neutral hull with Noren in and out of view on N31 and Telios. Confirm partial eclipses and stock restoration before VR testing.
+
 Replace the stock sun flare with a restrained lens effect that responds to how much of the solar disk the camera can see.
 
 - [ ] Identify where the game draws the stock flare. Disable it while the replacement is active and restore it when the replacement is off. Preserve the solar disk and scene bloom.

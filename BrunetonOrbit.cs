@@ -62,6 +62,7 @@ namespace Radiance
         private bool _savedFog, _insideAir, _skyQueued, _proxyAir;
         private Light _filteredStar;
         private Color _originalStar;
+        private float? _beforeDiskLight;
         private CloudLighting _clouds;
         private float _cloudMu = 1f, _meterDaylight;
         private bool _probeChanged;
@@ -429,6 +430,41 @@ namespace Radiance
 
         private Color SunFilter(AirState s, float h, float mu)
         {
+            if (!_replacingSun || !s.UnifiedFrame || !(_solarRatio>0))
+            {
+                Color legacy=SunTransmission(s,h,mu).gamma;
+                if(s.UnifiedFrame) return legacy;
+                return Color.Lerp(legacy,Color.white,Mathf.SmoothStep(0,1,
+                    Mathf.InverseLerp(s.Profile.ShellKm-15f,s.Profile.ShellKm,h)));
+            }
+            // A spherically stratified atmosphere depends only on elevation.
+            // Integrate horizontal strips in linear RGB. The solid horizon
+            // clips each strip before the transfer lookup. Do not apply the
+            // old local eclipse ramp a second time to this light.
+            float R=s.Profile.BottomKm, r=R+h;
+            float horizon=-Mathf.Sqrt(Mathf.Max(0,h*(r+R)))/r;
+            float tangent=Mathf.Sqrt(Mathf.Max(0,1-mu*mu));
+            if(mu+_solarRatio<horizon) return Color.black;
+            if(mu>0.35f) return SunTransmission(s,h,mu).gamma;
+            const int count=48;
+            Color sum=Color.clear;
+            float total=0;
+            for(int i=0;i<count;i++) {
+                float y=(2*i+1f)/count-1;
+                float w=Mathf.Sqrt(1-y*y);
+                float offset=y*_solarRatio;
+                float cosine=mu*Mathf.Sqrt(1-offset*offset)+tangent*offset;
+                float coverage=Mathf.Clamp01(.5f+(cosine-horizon)*count/(2*_solarRatio*Mathf.Max(tangent,1e-5f)));
+                if(coverage>0) sum+=SunTransmission(s,h,Mathf.Max(horizon,cosine))*(coverage*w);
+                total+=w;
+            }
+            sum/=total;
+            sum.a=1;
+            return sum.gamma;
+        }
+
+        private Color SunTransmission(AirState s, float h, float mu)
+        {
             float R = s.Profile.BottomKm, T = s.Profile.TopKm, shell = s.Profile.ShellKm;
             float H = Mathf.Sqrt(s.Profile.H2), r = R + h;
             if (s.UnifiedFrame && r >= T)
@@ -444,8 +480,7 @@ namespace Radiance
             float p = Mathf.Max(-rho, r * mu);
             float d = Mathf.Sqrt(Mathf.Max(0, p * p + (T - r) * (T + r))) - p;
             Color tr = LookupRGB(s.Transmit, 256, 64, (d - (T - r)) / Mathf.Max(1e-5f, rho + H - (T - r)), rho / H);
-            if (s.UnifiedFrame) return tr.gamma;
-            return Color.Lerp(tr.gamma, Color.white, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(shell - 15f, shell, h)));
+            return tr;
         }
 
         private void HideLegacySky(Camera c)
@@ -575,6 +610,10 @@ namespace Radiance
                     _filteredStar = _binding.StarLight;
                     _originalStar = _filteredStar.color;
                 }
+                if (_replacingSun && s.UnifiedFrame && _directWithoutLocalShadow.HasValue) {
+                    _beforeDiskLight=_filteredStar.intensity;
+                    _filteredStar.intensity=_directWithoutLocalShadow.Value;
+                }
                 _filteredStar.color = _originalStar * s.SunFilter * _norenStar.StarTintGamma;
             }
         }
@@ -700,7 +739,11 @@ namespace Radiance
             _localAir = null;
             if (_probeChanged) RenderSettings.ambientProbe = _beforeSky;
             _probeChanged = false;
-            if (_filteredStar) _filteredStar.color = _originalStar;
+            if (_filteredStar) {
+                _filteredStar.color = _originalStar;
+                if(_beforeDiskLight.HasValue) _filteredStar.intensity=_beforeDiskLight.Value;
+            }
+            _beforeDiskLight=null;
             _filteredStar = null;
             if (_savedFog) RenderSettings.fog = true;
             _savedFog = false;

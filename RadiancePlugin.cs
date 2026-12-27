@@ -421,6 +421,7 @@ namespace Radiance
                 "regardless of how far out it orbits.");
 
             _norenStar.Bind(Config);
+            BindSolar();
             _driveDistantBodies = Config.Bind("StarLight", "DriveDistantBodies", true,
                 "Distant planets are not lit by the Unity light at all -- the game pushes " +
                 "CelestialBodyProperties.solidPlanetStarLightIntensity into their materials, " +
@@ -848,7 +849,7 @@ namespace Radiance
                 float wbWeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.08f, 0.15f, _desktop._model.SunUp));
                 _bloom.WhiteBalance(_desktop._norenStar.WhiteBalanceGain(wbWeight));
                 __state=_bloom.PrepareScene(ref __0,__1,_bloomWanted ? _bloomIntensity : 0f,
-                    _threshold,_knee,_bloomDownsample,_bloomBlur);
+                    _threshold,_knee,_bloomDownsample,_bloomBlur,_desktop.SolarFrame());
                 if (__state.original != null) _desktop._hdrSubmittedFrame = Time.frameCount;
                 _desktop.Sample(__0,"shoulder output");
                 return;
@@ -2105,8 +2106,10 @@ namespace Radiance
                 RenderSettings.ambientIntensity = 1f;
         }
 
+        private float? _directWithoutLocalShadow;
         private void ApplyStarLight()
         {
+            _directWithoutLocalShadow=null;
             Light l = _binding.StarLight;
             if (l == null) return;
 
@@ -2135,6 +2138,7 @@ namespace Radiance
             // The umbra term does that job, and does it geometrically.
             float shade = (eclipse || drive) ? _model.EclipseFactor : 1f;
 
+            if (eclipse || drive) _directWithoutLocalShadow=target*_model.ExternalEclipse;
             l.intensity = target * shade;
         }
 

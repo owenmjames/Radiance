@@ -4,6 +4,7 @@ int _fltused;
 #include <stdio.h>
 #include "bytecode.h"
 __declspec(dllimport) HRESULT OrbitReload(void*,const unsigned char*,int);
+__declspec(dllimport) void *SolarQueue(ID3D11Texture2D*,const float*);
 __declspec(dllimport) void RetainBloom(ID3D11Texture2D*);
 __declspec(dllimport) LONG BloomStatus(void);
 __declspec(dllimport) void *BloomCallback(void);
@@ -95,10 +96,36 @@ void mainCRTStartup(void) {
         if(BloomStatus()!=1 || SAMPLE(64,64,3)!=0x3800 || (!glow && a!=0x3800) ||
            (glow && SAMPLE(126,64,0)<=0x3800) || !(a<b && b<c && c<d && d==0x3c00)) ExitProcess(11);
         printf("limb %x %x %x\n",SAMPLE(32,32,0),SAMPLE(32,32,1),SAMPLE(32,32,2)); fflush(NULL);
-        if ((!glow && (SAMPLE(32,32,0)!=0x2800 || SAMPLE(32,32,1)!=0x2e00 || SAMPLE(32,32,2)!=0x3000)) ||
+        // Gamma round trips can differ by one half-float ULP under DXVK.
+        if ((!glow && (SAMPLE(32,32,0)!=0x2800 || SAMPLE(32,32,1)<0x2dff || SAMPLE(32,32,1)>0x2e01 ||
+                       SAMPLE(32,32,2)<0x2fff || SAMPLE(32,32,2)>0x3001)) ||
             SAMPLE(32,32,0)>=SAMPLE(32,32,1)) ExitProcess(12);
         ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
     }
+    // An equally bright foreground object must not drive solar optics.
+    int partial=0;
+    for(int k=0;k<4;k++) {
+        for(int y=0;y<512;y++) for(int x=0;x<512;x++) {
+            int dx=x-256,dy=y-256,inside=dx*dx+dy*dy<=24*24;
+            for(int c=0;c<3;c++) pixels[y][x][c]=!inside?0:k!=3?0x4900:c==0?0x4500:c==1?0x4000:0x3c00;
+            pixels[y][x][3]=inside && (k>=2 || (k==1 && x<256))?0xbc00:0x3c00;
+        }
+        ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+        float params[8]={0,0,24.f/512,10,1,1,1,1};
+        void *pkt=SolarQueue(tex,params);
+        if(!pkt) ExitProcess(91);
+        render((1<<28)|(1<<29)|(1<<24)|(1<<26),(ID3D11Texture2D*)pkt);
+        ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+        D3D11_MAPPED_SUBRESOURCE m;
+        CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+        int red=SAMPLE(320,256,0),green=SAMPLE(320,256,1),blue=SAMPLE(320,256,2);
+        printf("solar %d %x %x %x alpha %x\n",k,red,green,blue,SAMPLE(256,256,3)); fflush(NULL);
+        if(SAMPLE(256,256,3)!=0x3c00 || (!k && red) || (k==1 && !red) ||
+           (k==2 && red<=partial) || (k==3 && !(red>green && green>blue))) ExitProcess(92);
+        if(k==1) partial=red;
+        ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+    }
+    if(GetEnvironmentVariableA("RADIANCE_OPTICS_ONLY",NULL,0)) ExitProcess(0);
     FILE *tables=fopen("N31.bin","rb");
     if(!tables || fread(lut,1,8519680,tables)!=8519680) ExitProcess(13);
     fclose(tables);

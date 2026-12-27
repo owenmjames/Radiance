@@ -37,14 +37,20 @@ such.
   (`0.10602 AU`). Stock Kepler periods imply `M_star = 1.0014 M☉` (hardcoded
   `1.9883774e30 kg` in `xs`), which at `0.10602 AU` would bombard N31 with
   `89×` Earth's sunlight (`121 kW/m²`). Setting N31 to **`1.00 S⊕`
-  (`1,361 W/m²`)** uniquely determines a main-sequence **M3.2V red dwarf**:
+  (`1,361 W/m²`)** fixes the luminosity. We model Noren as an **M3.2V red dwarf**.
   - **Luminosity:** `L = (0.10602)² L☉ = 0.01124 L☉` (`4.30 × 10²⁴ W`)
   - **Empirical mass (Pecaut & Mamajek 2013):** **`M ≈ 0.34 M☉`**
     *(vs `0.27 M☉` from the simpler `L = 0.23 M^2.3` fit)*
-  - **Radius / `T_eff`:** `R ≈ 0.35 R☉` (`~242,000 km`), `T_eff ≈ 3,350 K`,
-    apparent diameter from N31 **`1.74°`** (`3.3×` Earth's Sun, matching
-    `LocalStar01`'s larger in-game disk and warm amber `_Color = (1.000, 0.853,
-    0.505)`).
+  - **Photosphere** at 3,350 K. For uniform blackbody emission,
+    `R = a sqrt(F / (σ T⁴))` gives 218,949 km (0.315 R☉) and a diameter
+    of `2 asin(R/a) = 1.582°` from N31 at its semimajor axis.
+    The [IAU nominal solar constants](https://www.astronomy.ohio-state.edu/pogge.1/Ast2292/Docs/NominalConstants.pdf#page=1)
+    supply the reference solar radius and irradiance. The optical model uses
+    the project's RGB temperature approximation for the spectrum.
+  - **Sunset** uses wavelength-dependent extinction along each visible ray.
+    Average linear transmittance over the full projected disk, counting
+    hidden strips as zero. This preserves dimming as the star sets.
+    Atmospheric refraction and limb darkening are omitted.
 
   | Body | Parent | `a` (M km / AU) | Stored `T` (d) | Corrected `T` (d) | Flux (`S⊕`) | Mass (kg) | Radius (km) |
   |:---|:---|---:|---:|---:|---:|---:|---:|

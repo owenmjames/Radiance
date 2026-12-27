@@ -7,6 +7,8 @@ cbuffer Settings : register(b0) {
     float intensity;
     float gammaSpace;
     float2 padding;
+    float4 disk;  // centre in image heights, focal * sin(angular radius), peak
+    float4 optics; // glare, ghosts, rays, focal length in image heights
     float4 whiteBalance; // xyz linear D65 chromatic-adaptation gain (pre-UI), w unused
 };
 Texture2D<float4> source : register(t0);
@@ -69,6 +71,34 @@ float4 combine(Varying v) : SV_Target {
 // Desktop scene before the bounded color LUT. Preserve authored midtones,
 // roll channels independently into white so a hot highlight can desaturate.
 Texture2D<float4> scene : register(t1);
+Texture2D<float4> solarFlux : register(t2);
+// One pixel per frame. Integrate tagged photosphere samples after all
+// camera layers and atmosphere passes. An opaque foreground pixel has no
+// tag, regardless of how brightly it is lit. No history or CPU readback.
+float4 solarMeter(Varying v) : SV_Target {
+    uint w,h;
+    scene.GetDimensions(w,h);
+    float3 centre=normalize(float3(disk.xy,optics.w));
+    float3 right=normalize(float3(centre.z,0,-centre.x));
+    float3 up=cross(centre,right);
+    float3 sum=0;
+    float ratio=disk.z/optics.w;
+    [loop] for(int i=0;i<1024;i++) {
+        float a=(i+.5)*2.39996323;
+        float r=ratio*sqrt((i+.5)/1024.);
+        float3 ray=centre*sqrt(saturate(1-r*r))+r*(cos(a)*right+sin(a)*up);
+        if(ray.z<=0) continue;
+        float2 uv=.5+ray.xy*(optics.w/ray.z)*float2((float)h/w,-1);
+        if(any(uv<0)||any(uv>=1)) continue;
+        float4 c=scene.Load(int3(uv*float2(w,h),0));
+        if(c.a<0) sum+=pow(saturate(c.rgb/disk.w),2.2)*saturate(-c.a);
+    }
+    // Compress exposed disk radiance for optical scatter, keeping colour
+    // ratios and area linear. Peak is in the game gamma HDR convention.
+    float response=2.0*disk.w/(disk.w+10.0);
+    return float4(sum*(response/1024.),1);
+}
+
 float4 shoulder(Varying v) : SV_Target {
     float4 c=scene.Load(int3(v.position.xy,0));
     // SkyFromSpace can emit NaN in red at the limb. min(NaN, knee)
@@ -77,6 +107,17 @@ float4 shoulder(Varying v) : SV_Target {
     if ((asuint(c.r) & 0x7fffffffU) > 0x7f800000U)
         c.r = saturate(c.g) / 3.0;
     c.rgb+=combine(v).rgb;
+    if(disk.z>0) {
+        uint w,h;
+        scene.GetDimensions(w,h);
+        float2 p=(v.uv-.5)*float2((float)w/h,-1);
+        float3 flux=solarFlux.Load(int3(0,0,0)).rgb;
+        if(any(flux>0)) {
+            float3 flare=solarFlare(p,disk.xy,disk.z,flux,optics.x,optics.y,optics.z);
+            c.rgb=pow(pow(max(c.rgb,0),2.2)+max(0,flare),1./2.2);
+        }
+        if(c.a<0) c.a=1;
+    }
     if (whiteBalance.x > 0.0) {
         float3 lin = lerp(c.rgb/12.92, pow(max((c.rgb+.055)/1.055,0.0), 2.4), step(.04045, c.rgb));
         lin = max(lin * whiteBalance.rgb, 0.0);
@@ -331,6 +372,10 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         if(view==1) return base;
         // Green-channel optical depth before any globe lighting adjustments.
         float airTau = -log(max(tr.g, 1e-6));
+        bool stellar=base.a<0;
+        // An opaque analytic horizon can cover the star before its terrain
+        // streams. Never treat a hidden photosphere as lit ground.
+        if(stellar && ground) base=float4(0,0,0,1);
         float3 surface=decodeScene(max(base.rgb,0)/gain);
         float3 direct=0, sky=0;
         // A unit-reflectance Lambertian under unit normal irradiance
@@ -388,6 +433,13 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 float3 nightTint=lerp(float3(0.56,0.64,0.78),float3(0.95,0.62,0.36),dustFrac*0.75);
                 light+=(1-tr)*nightTint*(ambNight*9.5e-6*atmoNight.x);
             }
+        }
+        if (stellar && !ground) {
+            // Only the direct component excites the lens. Retain the sky
+            // visually when extinction leaves little direct light.
+            float directY=dot(transmitted,float3(.2126,.7152,.0722));
+            float totalY=dot(light,float3(.2126,.7152,.0722));
+            base.a*=saturate(directY/max(totalY,1e-10));
         }
         float3 result=encodeScene(max(0,light))*gain;
         // Let both Mid and Far carry their true HDR radiance into shoulder()

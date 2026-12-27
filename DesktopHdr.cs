@@ -183,6 +183,7 @@ namespace Radiance
         {
             RestoreLiveCamera();
             if (_desktop!=this) return;
+            RestoreSolar();
             _desktop=null;
             FinishOpposition(_moonCamera);
             RestoreAir();
@@ -202,6 +203,7 @@ namespace Radiance
         {
             DetachStack();
             StopAir();
+            ReleaseSolar();
             _transfer?.Release();
             _transfer=null;
             if (_world) Destroy(_world);
@@ -275,6 +277,7 @@ namespace Radiance
                 _far.targetTexture=_mid.targetTexture=_world;
                 _near.AddCommandBuffer(TransferEvent,_transfer);
                 ApplySurvey();
+                PrepareSolar();
                 PrepareSurface();
                 if (_captureHdr)
                 {
