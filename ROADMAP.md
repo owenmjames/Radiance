@@ -67,10 +67,11 @@ Shaded terrain, buildings and spacecraft should pick up light from the same sky 
 
 ## 3. Planetshine from N31, Ashir and Telios
 
-The ambient probe lights ships and stations. Nearby terrain receives scalar reflected light, with directional colour on supported Ashir tiles. The opaque N31 globe and both moon globes receive directional light from their neighbours.
+The ambient probe lights ships and stations. Nearby terrain depends on material support. The Ashir flight check below found a gap in that coverage. The opaque N31 globe and both moon globes receive directional light from their neighbours.
 
 - [x] Give each body its own reflectance (`N31 = 0.30`, `ASH = 0.12`, `TOS = 0.25`) with `Planetshine.Albedo` fallback, and stop `GroundOcclusion` from self-occluding the active planet (fixed the zero-change station test at 760 km). Verified live in PR #1.
 - [x] Implement single-bounce illumination between N31, Ashir and Telios. See the [model and limitations](SCIENCE.md#5-planetshine--atmospheric-ambient).
+- [ ] Match Ashir terrain to the orbital globe. In the 0.50.2 flight sweep at 0°, −130° and exposure scale 0.05, toggling bounce had essentially no effect at 20, 65, 120 or 185 km. The central 400 px square gained 2.8 red code values at 265 km and 8.7 at 450 km. The tile pass ran but reported zero material ambient. Identify the actual landscape lighting input and separate the stock night floor from reflected light before repeating the sweep.
 - [ ] Reassess the distant night floor after confirming surface continuity and flight visibility.
 - [ ] Check that the side of the ship facing the illuminated planet picks up its color. Compare full, half and crescent phases at fixed exposure, then increase distance to check the falloff.
 - [ ] Check the shaded hull, cockpit and night terrain with each source toggled separately. Verify that reflected light fades as the source sets and that switching off planetshine preserves atmospheric fill.

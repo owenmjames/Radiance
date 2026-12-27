@@ -668,6 +668,27 @@ float4 regolith(Varying v, out float z)
     float b = dot(o, dir);
     float3 h = o - b * dir;
     float disc = 1.0 - dot(h, h);
+    // The active Ashir mesh can already contain HDR spikes at its dark
+    // silhouette before the bounce pass. Check the actual surface depth,
+    // including mesh relief just outside the mathematical sphere.
+    if (isLunar && dot(o,o)<4 && b<0 && abs(disc)<.06 && dot(h,sun.xyz)<-.03 &&
+        max(src.r,max(src.g,src.b))>.01) {
+        float distance=firstRay.w*rayLen/max(depth-across.w,1e-10);
+        float3 surface=o+dir*distance;
+        if (abs(length(surface)-1)<.006 && dot(surface,sun.xyz)<-.03) {
+            uint w,hgt;
+            source.GetDimensions(w,hgt);
+            float2 inward=-float2(dot(h,across.xyz)/w,dot(h,rowStep.xyz)/hgt);
+            int2 q=px.xy+int2(round(inward*(12/max(length(inward),1e-9))));
+            if (all(q>=0) && all(q<int2(w,hgt))) {
+                float nearDepth=airDepth.Load(int3(q,0));
+                float3 nearby=max(0,source.Load(int3(q,0)).rgb);
+                if (nearDepth>=depth*.95 && nearDepth<depth*1.5 &&
+                    any(src.rgb>max(.01,1.6*nearby)) && max(src.r,src.b)>1.5*src.g)
+                    src.rgb=nearby;
+            }
+        }
+    }
     if (disc <= 0.0)
         return src;
 

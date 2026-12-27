@@ -237,7 +237,16 @@ such.
     keeping the shadow side illuminated up to the boundary. If the sample
     misses the globe, the shader uses the conservative fade used on N31 and
     Telios (solar cosines −0.105 to −0.02).
-    Keep the current ambient floor pending surface and VR checks.
+    The active Ashir terrain reported zero ambient in the first live sweep,
+    so its RGB replacement remained inactive even with valid tile depth.
+    The synthetic tile test exercises the nonzero case only.
+  - **Ashir night limb.** At 300 km above longitude −117° a bright edge
+    persisted with bounce disabled and a pass-through shader. Turning off
+    the entire regolith path removed it. The exact source draw remains
+    unidentified. Within two radii of the centre the shader checks for
+    red or blue outliers on the depth-matched unlit silhouette and replaces
+    them with a sample 12 pixels inward at similar depth before bloom.
+    This screen-space workaround still needs a stereo check.
 - **N31 cloud lighting (`CloudLighting.cs`):** The stock cloud controller
   (`zl`) drives unlit alpha-blended sheets (`Cloud_alpha_blend_lod`) using the
   *vessel's* `hc.nighTimeDetected` flag, leaving clouds warm and sunlit on the

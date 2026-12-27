@@ -129,6 +129,33 @@ void mainCRTStartup(void) {
     CHECK(OrbitReload(orbit,unifiedPS,sizeof unifiedPS));
     void (*sky)(int,void*)=OrbitCallback();
     Half reference[2];
+    // Grazing lunar ray. Reject red and blue spikes only against matching
+    // night terrain. Preserve foreground objects and a sunward silhouette.
+    {
+        float rim[40]={1,0,-1,-1, -1,0,0,1, 0,0,1,.1f, .001f,0,0,0, 0,0,0,61};
+        UINT saved[6];
+        for(int x=0;x<3;x++) for(int i=0;i<=12;i+=12) {
+            saved[x+i/4]=depthData[0][x+i];
+            depthData[0][x+i]=(i && x==2)?8388608:1677722;
+            for(int c=0;c<4;c++) pixels[0][x+i][c]=i && c==(x==1 ? 2 : 0) ? 0x4000 : 0x3000;
+        }
+        ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)depth,0,NULL,depthData,2048,0);
+        for(int day=0;day<2;day++) {
+            rim[4]=day ? 1 : -1;
+            ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+            sky(0,OrbitQueue40(orbit,rim));
+            ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+            D3D11_MAPPED_SUBRESOURCE m;
+            CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+            int expected=day ? 0x4000 : 0x3000;
+            if(SAMPLE(12,0,0)!=expected || SAMPLE(13,0,2)!=expected || SAMPLE(14,0,0)!=0x4000) ExitProcess(88);
+            ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+        }
+        for(int x=0;x<3;x++) {
+            depthData[0][x]=saved[x];
+            depthData[0][x+12]=saved[x+3];
+        }
+    }
     for(int body=1;body<=2;body++) for(int scale=1;scale<=1000;scale*=1000) {
         // Synthetic moon regolith under unifiedPS: only depth 1/14 should brighten.
         float moon[40]={0,0,-15,-1, 0,0,-1,1, 0,0,1,1, 0,0,0,0, 0,0,0,61};
