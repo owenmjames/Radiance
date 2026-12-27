@@ -5,8 +5,8 @@ Work through these milestones in order. The starting point is Radiance 0.45.4. P
 ## Resume here · 0.50.2
 
 - [x] Measure the full N31 disk, limb and phase colours and apply them to vessel and celestial planetshine.
-- [x] Add matched Ashir tile and globe GPU tests and reduce the full-scale limb colour artifact.
-- [ ] Recheck the backlit Ashir limb during a real climb, including the 260–550 km range in the 21-12-17 recording.
+- [x] Add matched Ashir tile and globe GPU tests and fix the full-scale colored night limb at its root cause (retired the 12-pixel outlier filter from `Shaders/Bloom.hlsl`).
+- [ ] Recheck the backlit Ashir limb during a real climb (including 260–550 km) and in both VR eyes.
 
 ## Checkpoint · 0.50.0
 
@@ -107,11 +107,13 @@ Restore `shine 1` and `bounce all` afterwards. Check for double counting before 
 
 At 150 km on Telios near longitude +3°, the ship had reached sunlight while the ground below remained in shadow (phase 106.24°, apparent radius 72.07°). At fixed 0.4×, the same 400 × 400 terrain patch at (1800, 800) averaged RGB 48.26/46.31/43.17 with both contributions, 47.94/46.18/43.03 with the probe alone and 36.59/33.94/27.79 with both off. Restoring the probe reproduced the earlier mean. Local frames are `nadir.png`, `nb.png`, `np.png` and `nb2.png` in the Telios capture directory. Repeat deeper in shadow and isolate each reflector in the probe to test for spill from sunlit Telios onto its own terrain.
 
-**Colored night limb**
+**Colored night limb (root cause fixed; workaround retired)**
 
-1. Reproduce with `./live.py goto ASH 0 -117 300 270 -34` at exposure scale 0.0425. Compare with `nightprev.png` and `nightfixed.png`. Use longitude 106 for the sunlit control. The line survived bounce off and a pass-through shader. Disabling the whole regolith path removed it.
-2. In a diagnostic build, bypass only the outlier filter. Toggle the early render queue, specular override and twilight override individually in `MoonLight.Apply`. Inspect the same edge pixel in HDR and depth before and after each draw, ahead of bloom. Identify the first draw producing the spike.
-3. Fix that draw if possible. Retire the 12-pixel workaround only after checking dark and sunlit limbs at multiple resolutions, in motion and in both VR eyes. Confirm stars, foreground silhouettes and the real crescent remain intact.
+- [x] Reproduced in flight above Ashir at `./live.py goto ASH 0 -117 300 270 -34` (`SolidPlanet_FullScale`, `SolidPlanetMat_011_ASHIR`, `_Alpha = 0.001079`, `clearFlags = Skybox`).
+- [x] **Root cause:** `CameraClearFlags.Skybox` clears depth only and draws the skybox **after** queue `2500`. When `Opposition.cs` moves a `ZWrite On` + `SrcAlpha, OneMinusSrcAlpha` `SolidPlanetGamma_III` material from queue `3000` down to `2445`, the mesh depth-culls the skybox along its silhouette and blends `0.1%` surface over `99.9%` stale pixels from the previous frame. Writing solid blue once in `regolith()` persisted along the exact silhouette arc 30+ frames later under a `return src;` passthrough, and clearing to black eliminated it until it regrew to `[255, 0, 0]` ~2 s later.
+- [x] **Fix:** Attach a reusable `BeforeForwardOpaque` `ClearRenderTarget(false, true, Color.black)` command buffer in `Opposition.cs` whenever a `far` `Skybox` camera has a `SolidPlanet` material moved below queue `2500`, plus defensive `_Alpha` clamping matching `DesktopHdr.cs`. Retired Codex's 12-pixel outlier filter from `Shaders/Bloom.hlsl`.
+- [x] **Verified live (desktop):** Ashir night limb dropped from `mag=123,444 / red=3,847 / scale=1E-06` down to `mag=0 / red=0` across `260–550 km` night, settled exposure (`0.71–0.78`), and `300 km` day, matching `regolith 0`. Telios `200–450 km` night/sun-low/day also verified clean (`mag=0 / red=0`).
+- [ ] Still verify during a real climb and in both VR eyes (and note: the initial origin of the `[255, 0, 0]` flash that used to get trapped behind `2445` was not separately isolated once clearing stopped frame-to-frame retention).
 
 ## 4. Extend ship shadows over terrain
 

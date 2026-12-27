@@ -15,7 +15,8 @@ namespace Radiance
         private readonly MoonLight _teliosLight=new MoonLight(false);
 
         private bool _regolith=true;
-        private CommandBuffer _moonCommands;
+        private CommandBuffer _moonCommands, _clearFar;
+        private Camera _clearFarCam;
         private readonly float[] _moonData=new float[FrameFloats];
 
         // Telemetry only. Disk average of 1/(1+(angle/width)^2) on the tangent plane.
@@ -36,6 +37,8 @@ namespace Radiance
             private Material queued;
             private int oldQueue;
             private MaterialPropertyBlock saved,draw;
+            private bool reportedAlpha;
+            public bool MovedQueue => queued;
             public float phase, radius, gain=1;
             public MoonLight(bool ash) { lunar=ash; }
             public void Apply(RadiancePlugin plugin,Renderer body,Vector3 eye,Vector3 sun,float strength)
@@ -63,10 +66,14 @@ namespace Radiance
                 gain=1+strength*taper*(float)boost;
                 if(saved==null) { saved=new MaterialPropertyBlock(); draw=new MaterialPropertyBlock(); }
                 body.GetPropertyBlock(saved);
-                float alpha=saved.HasFloat(SurfaceAlpha)?saved.GetFloat(SurfaceAlpha):
-                    mat.HasProperty(SurfaceAlpha)?mat.GetFloat(SurfaceAlpha):1;
+                bool hasAlpha=mat.HasProperty(SurfaceAlpha);
+                float rawAlpha=saved.HasFloat(SurfaceAlpha)?saved.GetFloat(SurfaceAlpha):
+                    hasAlpha?mat.GetFloat(SurfaceAlpha):1;
+                bool invalidAlpha=hasAlpha && !(rawAlpha>=0f && rawAlpha<=1f);
+                float alpha=float.IsNaN(rawAlpha)?1f:Mathf.Clamp01(rawAlpha);
                 if(alpha<=0) return;
-                plugin.QueueMoon(view/size,1/size,sun,lunar,body==plugin._planetLighting.FullScaleSurface);
+                bool isFull=body==plugin._planetLighting.FullScaleSurface;
+                plugin.QueueMoon(view/size,1/size,sun,lunar,isFull);
                 // Draw solids before applying the disk response. Keep the
                 // transparent atmosphere out of the reflectance correction.
                 if(mat.renderQueue>2500) {
@@ -76,8 +83,15 @@ namespace Radiance
                 }
                 bool hasSpec=mat.HasProperty(GlobeSpecular);
                 bool stripTwilight=lunar && mat.HasProperty(TwilightColor);
-                if(!hasSpec && !stripTwilight) return;
+                if(!hasSpec && !stripTwilight && !invalidAlpha) return;
                 body.GetPropertyBlock(draw);
+                if(invalidAlpha) {
+                    draw.SetFloat(SurfaceAlpha,alpha);
+                    if(!reportedAlpha) {
+                        reportedAlpha=true;
+                        plugin.Logger.LogInfo($"{(lunar?"Ashir":"Telios")} HDR surface {body.name} ({mat.name}) _Alpha={rawAlpha:G7} corrected to {alpha} at {plugin._binding.Altitude:F0} m (queue {oldQueue}->{mat.renderQueue}).");
+                    }
+                }
                 if(hasSpec) {
                     Color spec=saved.HasColor(GlobeSpecular)?saved.GetColor(GlobeSpecular):mat.GetColor(GlobeSpecular);
                     float scale=lunar ? 0 : .08f;
@@ -270,7 +284,22 @@ namespace Radiance
                     float radius=_binding.Bodies[_binding.ActiveIndex].radius;
                     QueueMoon((eyePos-_binding.Planet.transform.position)/radius,1/radius,sun,code=="ASH",true,true);
                 }
-                if(_moonCommands.sizeInBytes>0) c.AddCommandBuffer(CameraEvent.BeforeForwardAlpha,_moonCommands);
+                if(_moonCommands.sizeInBytes>0) {
+                    // CameraClearFlags.Skybox clears depth only and draws the skybox after
+                    // queue 2500. Moving a ZWrite+SrcAlpha SolidPlanet mesh down to 2445
+                    // depth-culls the skybox along its silhouette and blends over stale
+                    // pixels from the previous frame. Clear color before opaque draws.
+                    if(far && c.clearFlags==CameraClearFlags.Skybox &&
+                       (_ashirLight.MovedQueue || _teliosLight.MovedQueue)) {
+                        if(_clearFar==null) {
+                            _clearFar=new CommandBuffer {name="Radiance clear stale color"};
+                            _clearFar.ClearRenderTarget(false,true,Color.black);
+                        }
+                        _clearFarCam=c;
+                        c.AddCommandBuffer(CameraEvent.BeforeForwardOpaque,_clearFar);
+                    }
+                    c.AddCommandBuffer(CameraEvent.BeforeForwardAlpha,_moonCommands);
+                }
             }
             catch(Exception e) {
                 FinishOpposition(c);
@@ -286,6 +315,8 @@ namespace Radiance
                 if(camera) camera.RemoveCommandBuffer(CameraEvent.BeforeForwardAlpha,_moonCommands);
                 _moonCommands.Clear();
             }
+            if(_clearFarCam && _clearFar!=null) _clearFarCam.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque,_clearFar);
+            _clearFarCam=null;
             _ashirLight.Restore();
             _teliosLight.Restore();
             _moonCamera=null;
@@ -297,6 +328,8 @@ namespace Radiance
             foreach(var target in _moonTargets) target.Release();
             _moonCommands?.Release();
             _moonCommands=null;
+            _clearFar?.Release();
+            _clearFar=null;
         }
     }
 }
