@@ -218,6 +218,9 @@ namespace Radiance
                         Reply("OK " + string.Join(" | ", parts));
                         return;
                     }
+                    case "solar":
+                        Reply($"OK solar={_solarStatus} active={_replacingSun} queued={_diskQueued} distanceM={_model.StarDistance:G7} screen={_solarScreen}");
+                        return;
                     case "star":
                         Reply("OK "+_norenStar.Summary(_binding));
                         return;

@@ -571,6 +571,15 @@ float4 atmosphere(Varying v, out float z, bool unified) {
 // Compile independent programs so the baseline carries no extra LUT
 // reads and the unified path contains no altitude-dependent grading.
 float4 orbitPS(Varying v, out float z : SV_Depth) : SV_Target {
+    if(rowStep.w==204) {
+        // Analytic sphere at infinity. Reversed depth zero passes only
+        // untouched sky. Keep RGB and the signed tag in the FP16 target.
+        float3 ray=normalize(float3((v.uv-.5)*float2(firstRay.x,-1),firstRay.y));
+        float3 impact=cross(ray,observer.xyz);
+        clip(min(dot(ray,observer.xyz),observer.w*observer.w-dot(impact,impact)));
+        z=0;
+        return float4(sun.xyz,-1);
+    }
     return atmosphere(v,z,false);
 }
 

@@ -9,16 +9,17 @@ namespace Radiance
     {
         private ConfigEntry<bool> _solarOptics;
         private ConfigEntry<float> _solarGlare, _solarGhosts, _solarRays;
-        private Mesh _photosphere;
-        private Material _emission;
+        private IntPtr _solarState;
+        private readonly float[] _diskParams=new float[40];
+        private string _solarStatus="waiting";
         private CommandBuffer _sunDraw;
         private readonly Renderer[] _stockSolar = new Renderer[3];
         private readonly bool[] _solarHidden = new bool[3];
-        private bool _replacingSun, _solarFailed, _solarReported;
+        private bool _diskQueued, _replacingSun, _solarFailed, _solarReported;
         private float _solarScan;
         private float _solarRatio;
         private Vector4 _solarScreen, _solarGain;
-        private const CameraEvent SolarEvent=CameraEvent.AfterSkybox;
+        private const CameraEvent SolarEvent=CameraEvent.BeforeForwardAlpha;
 
         private void BindSolar()
         {
@@ -34,82 +35,84 @@ namespace Radiance
         private bool LocateSolar()
         {
             if(_stockSolar[0] && _stockSolar[1] && _stockSolar[2] &&
-                _stockSolar[0].gameObject.activeInHierarchy) return true;
+                _stockSolar[0].transform.parent && _stockSolar[0].transform.parent.gameObject.activeInHierarchy) return true;
             if(Time.unscaledTime<_solarScan) return false;
             _solarScan=Time.unscaledTime+2;
             var type=_binding.ResolveComponent("solar sprites","sunFlareSprite_big","sunFlareSprite_small");
-            var holder=type!=null ? GameBinding.FindLive(type) as Component : null;
-            if(!holder) return false;
-            var big=type.GetField("sunFlareSprite_big").GetValue(holder) as GameObject;
-            var small=type.GetField("sunFlareSprite_small").GetValue(holder) as GameObject;
-            if(!big || !small || !big.transform.parent || big.transform.parent!=small.transform.parent) return false;
-            var disk=big.transform.parent.Find("SunQuad");
-            if(!disk || !disk.gameObject.activeInHierarchy) return false;
-            _stockSolar[0]=disk.GetComponent<MeshRenderer>();
-            _stockSolar[1]=big.GetComponent<Renderer>();
-            _stockSolar[2]=small.GetComponent<Renderer>();
-            return _stockSolar[0] && _stockSolar[1] && _stockSolar[2];
+            if(type==null) return false;
+            foreach(var instance in Resources.FindObjectsOfTypeAll(type)) {
+                var holder=instance as Component;
+                if(!holder || !holder.gameObject.activeInHierarchy) continue;
+                var root=holder.transform;
+                var disk=root.Find("SunQuad");
+                if(!disk) continue;
+                var big=type.GetField("sunFlareSprite_big")?.GetValue(holder) as GameObject;
+                var small=type.GetField("sunFlareSprite_small")?.GetValue(holder) as GameObject;
+                var first=big ? big.transform : root.Find("SunFlareSprite");
+                var second=small ? small.transform : root.Find("SunFlareSprite (1)");
+                if(!first || !second || first==second) continue;
+                _stockSolar[0]=disk.GetComponent<Renderer>();
+                _stockSolar[1]=first.GetComponent<Renderer>();
+                _stockSolar[2]=second.GetComponent<Renderer>();
+                if(_stockSolar[0] && _stockSolar[1] && _stockSolar[2]) return true;
+            }
+            return false;
         }
 
-        private static Mesh MakeStarSphere()
+        private void SolarFallback(string reason)
         {
-            const int rings=64, sides=128;
-            var v=new Vector3[(rings+1)*sides];
-            var colors=new Color32[v.Length];
-            var indices=new int[6*rings*sides];
-            for(int j=0;j<=rings;j++) for(int i=0;i<sides;i++) {
-                float a=i*(2*Mathf.PI/sides), b=j*(Mathf.PI/rings);
-                int k=j*sides+i;
-                v[k]=new Vector3(Mathf.Cos(a)*Mathf.Sin(b),Mathf.Cos(b),Mathf.Sin(a)*Mathf.Sin(b));
-                colors[k]=new Color32(255,255,255,255);
-                if(j==rings) continue;
-                int next=j*sides+(i+1)%sides;
-                indices[k*6]=k;indices[k*6+1]=next;indices[k*6+2]=k+sides;
-                indices[k*6+3]=next;indices[k*6+4]=next+sides;indices[k*6+5]=k+sides;
-            }
-            var m=new Mesh{name="Radiance Noren",vertices=v,colors32=colors,triangles=indices};
-            m.UploadMeshData(true);
-            return m;
+            if (_solarStatus==reason) return;
+            _solarStatus=reason;
+            Logger.LogWarning("Stock solar fallback: "+reason);
         }
 
         private void PrepareSolar()
         {
             if(!_solarOptics.Value || !_norenStar.Active || _stockOverride || _solarFailed ||
-               !_armed || _airView!=0 || !SystemInfo.usesReversedZBuffer ||
-               QualitySettings.activeColorSpace!=ColorSpace.Gamma) return;
+               !_armed || _airView!=0) return;
             try {
-                if(!LocateSolar() || !_stockSolar[0].enabled ||
-                   (_far.cullingMask & (1<<_stockSolar[0].gameObject.layer))==0) return;
-                // Scale centre and radius together for the far camera. This
-                // preserves the real star's direction and exact angular size.
-                var delta=_model.StarPosition-_far.transform.position;
-                double radius=StellarDisk.Radius(_norenStar.EffectiveTempK);
-                if(!(radius>0 && _model.StarDistance>0 && delta.magnitude>radius)) return;
-                float ratio=(float)(radius/delta.magnitude);
-                if(!_emission) {
-                    var shader=Shader.Find("Hidden/Internal-Colored");
-                    if(!shader || !shader.isSupported) return;
-                    _emission=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
-                    _emission.SetInt("_SrcBlend",(int)BlendMode.One);
-                    _emission.SetInt("_DstBlend",(int)BlendMode.Zero);
-                    _emission.SetInt("_ZWrite",0);
-                    _emission.SetInt("_ZTest",(int)CompareFunction.LessEqual);
-                    _emission.SetInt("_Cull",(int)CullMode.Off);
-                    _photosphere=MakeStarSphere();
-                    _sunDraw=new CommandBuffer{name="Radiance blackbody photosphere"};
+                if(!SystemInfo.usesReversedZBuffer || QualitySettings.activeColorSpace!=ColorSpace.Gamma) {
+                    SolarFallback("incompatible depth or colour space"); return;
                 }
-                // Uniform radiance L gives E=pi L sin²(theta) on axis.
+                if(!LocateSolar()) { SolarFallback("stock solar hierarchy unavailable"); return; }
+                // Use the same direction as the atmosphere and direct light.
+                // Only the physical distance determines the angular radius.
+                var direction=_binding.StarDirection.normalized;
+                double radius=StellarDisk.Radius(_norenStar.EffectiveTempK);
+                double distance=_model.StarDistance;
+                if(!(distance>radius)) distance=StellarDisk.ReferenceDistance;
+                if(!(radius>0 && distance>radius) || direction.sqrMagnitude<.9f) {
+                    SolarFallback("invalid stellar geometry"); return;
+                }
+                float ratio=(float)(radius/distance);
+                if(_solarState==IntPtr.Zero) {
+                    int hr=MoonNewAlbedo(_world.GetNativeTexturePtr(),_world.GetNativeDepthBufferPtr(),
+                        IntPtr.Zero,IntPtr.Zero,out _solarState);
+                    if(hr<0 || _solarState==IntPtr.Zero) throw new InvalidOperationException($"solar target 0x{hr:X8}");
+                    _sunDraw=new CommandBuffer{name="Radiance blackbody photosphere"};
+                    if(_once==IntPtr.Zero) _once=AirOnceCallback();
+                }
+                int status=OrbitStatus(_solarState);
+                if(status<0) throw new InvalidOperationException($"solar draw 0x{status:X8}");
+                var local=_far.transform.InverseTransformDirection(direction);
+                float focal=.5f*_far.projectionMatrix.m11;
                 float power=Mathf.Max(0,_starIrradianceNow*_renderScale);
                 float peak=Mathf.Pow(power/(Mathf.PI*ratio*ratio),1f/2.2f);
                 var tint=_norenStar.StarTintGamma;
-                // Negative alpha identifies surviving sphere pixels in the
-                // signed HDR stack. Atmospheric transmission preserves alpha.
-                _emission.SetVector("_Color",new Vector4(tint.r*peak,tint.g*peak,tint.b*peak,-1));
-                float distance=Mathf.Min(delta.magnitude,_far.farClipPlane*.98f/(1+ratio));
-                var pos=_far.transform.position+delta.normalized*distance;
                 _sunDraw.Clear();
-                _sunDraw.DrawMesh(_photosphere,Matrix4x4.TRS(pos,Quaternion.identity,Vector3.one*(distance*ratio)),_emission,0,0);
-                _far.AddCommandBuffer(SolarEvent,_sunDraw);
+                if(local.z>0 && peak>0 && Mathf.Abs(local.x)*focal<.5f*_far.aspect*local.z+ratio*(focal+_far.aspect)
+                    && Mathf.Abs(local.y)*focal<.5f*local.z+ratio*(focal+1)) {
+                    _diskParams[0]=local.x; _diskParams[1]=local.y; _diskParams[2]=local.z; _diskParams[3]=ratio;
+                    _diskParams[4]=tint.r*peak; _diskParams[5]=tint.g*peak; _diskParams[6]=tint.b*peak;
+                    _diskParams[8]=_far.aspect; _diskParams[9]=focal; _diskParams[19]=204;
+                    IssueOnce(_sunDraw,_diskParams,_solarState);
+                    _far.AddCommandBuffer(SolarEvent,_sunDraw);
+                    _diskQueued=true;
+                    _solarScreen=new Vector4(local.x*focal/local.z,local.y*focal/local.z,focal*ratio,peak);
+                    _solarGain=new Vector4(Mathf.Clamp(_solarGlare.Value,0,3),Mathf.Clamp(_solarGhosts.Value,0,3),
+                        Mathf.Clamp(_solarRays.Value,0,3),focal);
+                }
+                _solarStatus=status==1 ? "drawn" : "ready";
                 _solarRatio=ratio;
                 if (!_solarReported) {
                     Logger.LogInfo($"Noren solar optics active at {_norenStar.EffectiveTempK:F0} K, diameter {2*Mathf.Asin(ratio)*Mathf.Rad2Deg:F3} degrees.");
@@ -120,12 +123,6 @@ namespace Radiance
                     _solarHidden[i]=_stockSolar[i].forceRenderingOff;
                     _stockSolar[i].forceRenderingOff=true;
                 }
-                var uv=_far.WorldToViewportPoint(pos);
-                if(uv.z<=0 || peak<=0) return;
-                float focal=.5f*_far.projectionMatrix.m11;
-                _solarScreen=new Vector4((uv.x-.5f)*_far.aspect,uv.y-.5f,focal*ratio,peak);
-                _solarGain=new Vector4(Mathf.Clamp(_solarGlare.Value,0,3),Mathf.Clamp(_solarGhosts.Value,0,3),
-                    Mathf.Clamp(_solarRays.Value,0,3),focal);
             } catch(Exception e) {
                 RestoreSolar(); _solarFailed=true;
                 Logger.LogWarning("Solar optics disabled. "+e.Message);
@@ -148,7 +145,8 @@ namespace Radiance
             _solarRatio=0;
             _solarScreen=_solarGain=Vector4.zero;
             if(!_replacingSun) return;
-            if(_far) _far.RemoveCommandBuffer(SolarEvent,_sunDraw);
+            if(_far && _diskQueued) _far.RemoveCommandBuffer(SolarEvent,_sunDraw);
+            _diskQueued=false;
             for(int i=0;i<3;i++) if(_stockSolar[i]) _stockSolar[i].forceRenderingOff=_solarHidden[i];
             _replacingSun=false;
         }
@@ -157,8 +155,8 @@ namespace Radiance
         {
             RestoreSolar();
             _sunDraw?.Release();_sunDraw=null;
-            if(_photosphere) Destroy(_photosphere);
-            if(_emission) Destroy(_emission);
+            if(_solarState!=IntPtr.Zero) OrbitRelease(_solarState);
+            _solarState=IntPtr.Zero;
         }
     }
 }

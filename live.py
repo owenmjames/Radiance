@@ -19,7 +19,7 @@ LIVE = Path.home()/'.local/share/Steam/steamapps/common/FlightOfNova/BepInEx/Rad
 def compile_shader():
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
-        for name in ('compile.exe', 'Bloom.hlsl'):
+        for name in ('compile.exe', 'Bloom.hlsl', 'SolarFlare.hlsl'):
             shutil.copy2(ROOT/'Shaders'/name, work/name)
         env = dict(os.environ, WINEDEBUG='-all')
         env.setdefault('WINEPREFIX', '/tmp/fo-atm/prefix' if Path('/tmp/fo-atm/prefix').is_dir()
@@ -97,7 +97,7 @@ def lighting_comparison(send, state):
 
 def main(args):
     if not args or args[0] in ('-h','--help'):
-        print('status | capture | perf FRAMES | hold 0/1 | ev STOPS | gaincap 0.01..16 | glint 0..1 | scatter GAIN | view 0..8')
+        print('status | solar | capture | perf FRAMES | hold 0/1 | ev STOPS | gaincap 0.01..16 | glint 0..1 | scatter GAIN | view 0..8')
         print('survey | bodies | where | goto BODY LAT LON KM HEADING ELEVATION [ROLL]')
         print('regolith 0/1 | surge 0..1 | phase ASH/TOS DEGREES RADII | phases [RADII]')
         print('skyfill 0/1 | skystrength 0..1 | daymeter 0..1 | shine 0/1 | bounce [all/off/N31/ASH/TOS] | lighting')

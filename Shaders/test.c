@@ -125,6 +125,37 @@ void mainCRTStartup(void) {
         if(k==1) partial=red;
         ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
     }
+    D3D11_TEXTURE2D_DESC dz={.Width=512,.Height=512,.MipLevels=1,.ArraySize=1,
+        .Format=DXGI_FORMAT_R24G8_TYPELESS,.SampleDesc={1,0},.Usage=D3D11_USAGE_DEFAULT,
+        .BindFlags=D3D11_BIND_DEPTH_STENCIL};
+    ID3D11Texture2D *depth;
+    static UINT depthData[512][512];
+    // Reversed Z. A vertical strip representing a station at ~3km
+    // crosses the limb. The remaining pixels contain sky or distant ground.
+    for(int y=0;y<512;y++)for(int x=0;x<512;x++)
+        depthData[y][x]=(x>=300 && x<320)?0x7fffff:0;
+    D3D11_SUBRESOURCE_DATA initial={depthData,2048,0};
+    CHECK(ID3D11Device_CreateTexture2D(device,&dz,&initial,&depth));
+    {
+        void *body=NULL;
+        ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+        CHECK(MoonNew(tex,depth,NULL,&body));
+        float disk[40]={0,0,1,.125f, 10,2,1,0, 1,1};
+        disk[19]=204;
+        void (*drawDisk)(int,void*)=OrbitCallback();
+        drawDisk(0,OrbitQueue40(body,disk));
+        ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+        D3D11_MAPPED_SUBRESOURCE m;
+        CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+        // Clear sky, foreground strip across the star, and outside the disk.
+        printf("solar depth %x %x %x %x %x status %d\n",SAMPLE(295,256,0),SAMPLE(295,256,3),SAMPLE(310,256,0),SAMPLE(310,256,3),SAMPLE(330,256,3),(int)OrbitStatus(body)); fflush(NULL);
+        if(SAMPLE(295,256,0)!=0x4900 || SAMPLE(295,256,3)!=0xbc00 ||
+           SAMPLE(310,256,0)!=0 || SAMPLE(310,256,3)!=0x3c00 ||
+           SAMPLE(330,256,3)!=0x3c00 || OrbitStatus(body)!=1) ExitProcess(93);
+        ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+        OrbitRelease(body);
+        printf("solar sphere and foreground depth passed\n");fflush(NULL);
+    }
     if(GetEnvironmentVariableA("RADIANCE_OPTICS_ONLY",NULL,0)) ExitProcess(0);
     FILE *tables=fopen("N31.bin","rb");
     if(!tables || fread(lut,1,8519680,tables)!=8519680) ExitProcess(13);
@@ -139,17 +170,6 @@ void mainCRTStartup(void) {
     if(!tables || fread(lut+8519680,1,8192,tables)!=8192) ExitProcess(47);
     fclose(tables);
     void *orbit=NULL;
-    D3D11_TEXTURE2D_DESC dz={.Width=512,.Height=512,.MipLevels=1,.ArraySize=1,
-        .Format=DXGI_FORMAT_R24G8_TYPELESS,.SampleDesc={1,0},.Usage=D3D11_USAGE_DEFAULT,
-        .BindFlags=D3D11_BIND_DEPTH_STENCIL};
-    ID3D11Texture2D *depth;
-    static UINT depthData[512][512];
-    // Reversed Z. A vertical strip representing a station at ~3km
-    // crosses the limb. The remaining pixels contain sky or distant ground.
-    for(int y=0;y<512;y++)for(int x=0;x<512;x++)
-        depthData[y][x]=(x>=300 && x<320)?0x7fffff:0;
-    D3D11_SUBRESOURCE_DATA initial={depthData,2048,0};
-    CHECK(ID3D11Device_CreateTexture2D(device,&dz,&initial,&depth));
     if(SUCCEEDED(OrbitNewDepth(tex,depth,lut,64,&orbit))) ExitProcess(14);
     CHECK(OrbitNewDepth(tex,depth,lut,sizeof lut,&orbit));
     if(SUCCEEDED(OrbitReload(orbit,unifiedPS,sizeof unifiedPS-1)))ExitProcess(66);

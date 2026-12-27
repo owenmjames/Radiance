@@ -238,7 +238,7 @@ API void OrbitCancel(OrbitFrame *f) {
 static void orbitDraw(int unused,OrbitFrame *f) {
     Orbit *o=f->o;
     ID3D11DeviceContext *dc=o->dc;
-    ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)o->copy,(ID3D11Resource*)o->world);
+    if(f->data[19]!=204) ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)o->copy,(ID3D11Resource*)o->world);
     if(f->data[19]-4*(int)(f->data[19]*.25f)>.5f)
         ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)o->depthCopy,(ID3D11Resource*)o->depthSource);
     ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)o->params,0,NULL,f->data,0,0);
