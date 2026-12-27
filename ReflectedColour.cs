@@ -24,6 +24,26 @@ namespace Radiance
             return degrees<90 ? degrees/45 : Math.Min(3,2+(degrees-90)/35);
         }
 
+        // Measured sunlit surface hues in Gamma space (max=1), replacing the
+        // game's inert vb ambientGroundColorDay table which stores the same
+        // saturated amber (1.000, 0.66, 0.23) placeholder for N31, ASH and TOS.
+        // ASH and TOS measured on sunlit noon disks (50-2000 km); N31 measured
+        // on sunlit low-altitude desert terrain (matching Profile[0,5] smoothly).
+        private static readonly Color N31Ground = new Color(1.000f, 0.663f, 0.617f, 1f);
+        private static readonly Color AshirGround = new Color(1.000f, 0.804f, 0.557f, 1f);
+        private static readonly Color TeliosGround = new Color(1.000f, 0.928f, 0.709f, 1f);
+
+        internal static Color BodyGround(string code, Color fallback)
+        {
+            switch (code)
+            {
+                case "N31": return N31Ground;
+                case "ASH": return AshirGround;
+                case "TOS": return TeliosGround;
+                default: return fallback;
+            }
+        }
+
         private static Color Mix(Color a,Color b,float t) => a+(b-a)*t;
 
         internal static Color N31(Color ground,float altitudeMetres,float phaseIndex,float viewCosine=-1)

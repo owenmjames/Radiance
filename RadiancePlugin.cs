@@ -74,7 +74,7 @@ namespace Radiance
         private ConfigEntry<float> _starIntensity, _referenceDistanceKm;
         private ConfigEntry<bool> _preferMeasured, _bypassColourLut;
         private ConfigEntry<float> _highlightPriority;
-        private ConfigEntry<bool> _tonemapOn, _bloomOn, _protectExternalHud;
+        private ConfigEntry<bool> _tonemapOn, _bloomOn, _protectExternalHud, _removeAirRushCfg;
         private ConfigEntry<float> _bloomIntensityCfg, _thresholdCfg, _kneeCfg;
         private ConfigEntry<int> _bloomDownsampleCfg, _bloomBlurCfg;
         private ConfigEntry<float> _tonemapStrengthCfg, _tonemapWhiteCfg;
@@ -237,6 +237,8 @@ namespace Radiance
 
             _skyGain = Config.Bind("Ambient", "SkyGain", 1f,
                 "Scales the stock sky ambient that planetshine is added to. 1 = untouched.");
+            _removeAirRushCfg = Config.Bind("Visuals", "RemoveAirRushStreaks", true,
+                "Hide the broad translucent radial air-rush streaks (windBall) during high-speed atmospheric flight while preserving trailing air particles, dust, vapour trails, haze, and engine exhaust.");
             _pinAmbientIntensity = Config.Bind("Ambient", "PinAmbientIntensity", true,
                 "Hold ambientIntensity at 1 while driving a custom probe, so the game's " +
                 "altitude curve cannot rescale the model's output. The probe carries all " +
@@ -1277,6 +1279,7 @@ namespace Radiance
             _starIrradianceNow = StarIrradiance();
             _model.EvaluateLighting(_binding, Settings());
             UpdateBodyShine();
+            UpdateAirRush();
 
             // Hold exposure while inspecting the components. Never meter a diagnostic.
             if (!DesktopOnly() || _airFrame<Time.frameCount-1 || !_unifiedFrame || _stockOverride)
@@ -2274,6 +2277,7 @@ namespace Radiance
             if (_atmosphere != null) _atmosphere.Restore();
             if (_sky != null) _sky.Restore(_binding);
             if (_fog != null) _fog.Restore();
+            RestoreAirRush();
 
             _bloomWanted = false;
             if (_bloom != null) { _bloom.Dispose(); _bloom = null; }

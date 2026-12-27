@@ -79,7 +79,7 @@ namespace Radiance
         private void ResetLive()
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
-            _liveSkyFill=_liveShine=true; _shineSource="all"; _nextPlanetApply=0;
+            _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all"; _nextPlanetApply=0;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
             if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
@@ -153,6 +153,22 @@ namespace Radiance
                             throw new ArgumentException("bounce all/off/N31/ASH/TOS");
                         _shineSource=arg; _nextPlanetApply=0; break;
                     case "shine": _liveShine=Number(arg,0,1)>.5f; _nextPlanetApply=0; break;
+                    case "airrush": _liveRemoveAirRush=Number(arg,0,1)<.5f; break;
+                    case "tint": {
+                        var bodies=_binding.Bodies;
+                        var parts=new System.Collections.Generic.List<string>();
+                        if(bodies!=null) {
+                            for(int i=0;i<bodies.Length;i++) {
+                                if(!bodies[i]) continue;
+                                string code=bodies[i].bodyName.ToString();
+                                if(code!="N31" && code!="ASH" && code!="TOS") continue;
+                                Color d=_binding.BodyTint(i,1), n=_binding.BodyTint(i,0);
+                                parts.Add($"{code}:day=({d.r:F3},{d.g:F3},{d.b:F3})/night=({n.r:F3},{n.g:F3},{n.b:F3})");
+                            }
+                        }
+                        Reply($"OK sunUp={_model.SunUp:F3} alt={_binding.Altitude:F0} " + string.Join(" ", parts));
+                        return;
+                    }
                     case "surge": _surgeStrength=Number(arg,0,1); break;
                     case "regolith": _regolith=Number(arg,0,1)>.5f; break;
                     case "glint": _liveGlint=Number(arg,0,1); break;

@@ -291,7 +291,7 @@ namespace Radiance
             float cosTheta = Mathf.Sqrt(Mathf.Max(0f, 1f - sinTheta * sinTheta));
             r.AngRadDeg = Mathf.Asin(sinTheta) * Mathf.Rad2Deg;
 
-            r.Tint = s.UseColourTables ? g.BodyTint(c.Index, SunUp) : Color.white;
+            r.Tint = s.UseColourTables ? ReflectedColour.BodyGround(_info[c.Index].Code, g.BodyTint(c.Index, 1)) : Color.white;
             bool tintAir=s.UseColourTables && _info[c.Index].Code=="N31";
             float phaseIndex=tintAir ? ReflectedColour.PhaseIndex(Vector3.Dot(-toBody,StarDir)) : 0;
             Color ground=r.Tint, weightedTint=Color.clear;

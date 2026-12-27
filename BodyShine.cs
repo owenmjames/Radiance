@@ -67,7 +67,7 @@ namespace Radiance
                 // Phase is measured at the reflector, independent of the camera.
                 float cosine=Vector3.Dot(-offset/d,StarDir);
                 float phase=ReflectedSource.Phase(cosine);
-                Color tint=colour ? game.BodyTint(c.Index,1) : Color.white;
+                Color tint=colour ? ReflectedColour.BodyGround(id,game.BodyTint(c.Index,1)) : Color.white;
                 // A distant receiver sees the integrated disk at this phase.
                 if (colour && id=="N31") tint=ReflectedColour.N31(tint,d-c.Radius,ReflectedColour.PhaseIndex(cosine));
                 Vector3 rgb=new Vector3(tint.r,tint.g,tint.b);
