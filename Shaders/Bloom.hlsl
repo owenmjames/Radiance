@@ -390,16 +390,10 @@ float4 atmosphere(Varying v, out float z, bool unified) {
             }
         }
         float3 result=encodeScene(max(0,light))*gain;
-        // Compress bright opaque Mid surfaces before bloom and metering.
-        // A common RGB multiplier keeps painted panels and trim in proportion.
-        // Far terrain, sky, diagnostics and the later transparent pass bypass it.
-        if (mid && view==0) {
-            float local=smoothstep(0,.15,ms)*(1-smoothstep(12,45,radius-R));
-            float peak=max(result.r,max(result.g,result.b));
-            float excess=max(0,peak-.62);
-            float trim=excess*excess/(.48+excess);
-            result*=1-local*trim/max(peak,1e-5);
-        }
+        // Let both Mid and Far carry their true HDR radiance into shoulder()
+        // so the ship and near terrain roll off identically to Far terrain and
+        // sky (avoiding the asymptotic 1.10 cap that made an overexposed ship
+        // render flat cream-tan against pure white).
         return float4(min(result,65504),base.a);
     }
     // The original globe is already graded for a warm star. Give molecular
