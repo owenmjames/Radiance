@@ -493,8 +493,8 @@ namespace Radiance
                 "Scale scattered sunlight only (0 to 8). Atmospheric transmission stays independent of exposure.");
             _bloomOn = Config.Bind("Bloom", "Bloom", true,
                 "Add a soft glow to graded highlights with D3D11. Requires Radiance auto-exposure.");
-            _protectExternalHud = Config.Bind("Bloom", "ProtectExternalHUD", false,
-                "Optional overlay after bloom. Leave off to keep orbital lines aligned with the external HUD.");
+            _protectExternalHud = Config.Bind("Bloom", "ProtectExternalHUD", true,
+                "Render the third-person HUD (including 3D Orbit Draw lines) on a dedicated post-grader camera so it skips both bloom and white balance.");
             _bloomIntensityCfg = Config.Bind("Bloom", "Intensity", 0.28f,
                 "Strength of the glow from 0 to 1.");
             _thresholdCfg = Config.Bind("Bloom", "Threshold", 0.72f,
@@ -1135,41 +1135,116 @@ namespace Radiance
         // ---------------------------------------------------------------
         // Per-frame
         // ---------------------------------------------------------------
-        // The external fuel and flight readouts are siblings of the vessel's
-        // Cameras group. Keep the game's hierarchy, scaling and visibility.
+        // The external fuel and flight readouts (including Orbit Draw's 3D
+        // LineRenderers and sprites) are siblings of the vessel's Cameras
+        // group, drawn in ScreenSpaceCamera mode inside Camera Mid. Moving
+        // them onto a dedicated depth-only camera after Camera Near's grader
+        // keeps every element pixel-aligned while skipping both bloom and
+        // white balance.
         private Canvas _externalHud;
-        private Camera _hudCamera;
-        private Transform _orbitDiagram;
-        private static bool DiagramVisible(Transform diagram) =>
-            diagram && diagram.gameObject.activeInHierarchy;
-        private int _hudOrder;
+        private Camera _hudCamera, _hudNearCamera, _uiCamera;
+        private int _hudOrder, _hudLayer = -1;
+        private readonly Dictionary<Transform, int> _hudLayerBackup = new Dictionary<Transform, int>();
+        private readonly Dictionary<Camera, int> _hudMaskBackup = new Dictionary<Camera, int>();
+        private readonly List<Transform> _hudChildren = new List<Transform>(128);
         private Camera[] _hudCameras = new Camera[16];
-        private float _nextHudSearch;
+        private float _nextHudSearch, _nextHudSync;
+
+        private int PickHudLayer()
+        {
+            var used = new bool[32];
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                if (r) used[r.gameObject.layer & 31] = true;
+            for (int l = 31; l >= 8; l--)
+                if (!used[l] && string.IsNullOrEmpty(LayerMask.LayerToName(l))) return l;
+            for (int l = 31; l >= 8; l--)
+                if (string.IsNullOrEmpty(LayerMask.LayerToName(l))) return l;
+            return 31;
+        }
+
+        private void ExcludeHudLayer(Camera c, int layer)
+        {
+            if (!c || c == _uiCamera) return;
+            int bit = 1 << layer;
+            if (!_hudMaskBackup.ContainsKey(c)) _hudMaskBackup[c] = c.cullingMask;
+            if ((c.cullingMask & bit) != 0) c.cullingMask &= ~bit;
+        }
+
+        private void SyncHudLayers()
+        {
+            if (!_externalHud || _hudLayer < 0) return;
+            _hudChildren.Clear();
+            _externalHud.GetComponentsInChildren(true, _hudChildren);
+            for (int i = 0; i < _hudChildren.Count; i++)
+            {
+                var t = _hudChildren[i];
+                if (!t) continue;
+                var go = t.gameObject;
+                if (!_hudLayerBackup.ContainsKey(t)) _hudLayerBackup[t] = go.layer;
+                if (go.layer != _hudLayer) go.layer = _hudLayer;
+            }
+        }
+
+        private void SyncHudCamera()
+        {
+            if (!_uiCamera || !_hudCamera) return;
+            _uiCamera.fieldOfView = _hudCamera.fieldOfView;
+            _uiCamera.nearClipPlane = _hudCamera.nearClipPlane;
+            _uiCamera.farClipPlane = _hudCamera.farClipPlane;
+            _uiCamera.orthographic = _hudCamera.orthographic;
+            _uiCamera.orthographicSize = _hudCamera.orthographicSize;
+            _uiCamera.rect = _hudCamera.rect;
+            _uiCamera.targetDisplay = _hudCamera.targetDisplay;
+            _uiCamera.targetTexture = null;
+            _uiCamera.allowHDR = false;
+            _uiCamera.allowMSAA = false;
+            _uiCamera.clearFlags = CameraClearFlags.Depth;
+            _uiCamera.cullingMask = 1 << _hudLayer;
+            float baseDepth = _hudNearCamera ? _hudNearCamera.depth : (_near ? _near.depth : _hudCamera.depth + 1f);
+            _uiCamera.depth = baseDepth + 1f;
+            _uiCamera.enabled = _hudCamera.isActiveAndEnabled && _externalHud && _externalHud.isActiveAndEnabled;
+            ExcludeHudLayer(_hudCamera, _hudLayer);
+            ExcludeHudLayer(_hudNearCamera, _hudLayer);
+            ExcludeHudLayer(_far, _hudLayer);
+        }
 
         private void RestoreExternalHud()
         {
-            if (_externalHud && _externalHud.renderMode == RenderMode.ScreenSpaceOverlay)
+            if (_externalHud)
             {
-                _externalHud.renderMode = RenderMode.ScreenSpaceCamera;
-                _externalHud.worldCamera = _hudCamera;
+                if (_hudCamera) _externalHud.worldCamera = _hudCamera;
                 _externalHud.sortingOrder = _hudOrder;
             }
-            _orbitDiagram = null;
+            foreach (var kv in _hudLayerBackup)
+                if (kv.Key) kv.Key.gameObject.layer = kv.Value;
+            _hudLayerBackup.Clear();
+            foreach (var kv in _hudMaskBackup)
+                if (kv.Key) kv.Key.cullingMask = kv.Value;
+            _hudMaskBackup.Clear();
+            if (_uiCamera) Destroy(_uiCamera.gameObject);
+            _uiCamera = null;
             _externalHud = null;
             _hudCamera = null;
+            _hudNearCamera = null;
+            _hudLayer = -1;
             _nextHudSearch = 0;
         }
 
         private void UpdateExternalHud(bool protect)
         {
-            // Orbit Draw is a mix of 3D lines and sprites, which do not
-            // follow ScreenSpaceOverlay. Retain the authored camera plane
-            // whenever the diagram is up, including the first visible frame.
-            if (!protect || DiagramVisible(_orbitDiagram)) { RestoreExternalHud(); return; }
-            if (_externalHud && _hudCamera && _hudCamera.isActiveAndEnabled &&
-                _hudCamera.targetTexture == null && _externalHud.renderMode == RenderMode.ScreenSpaceOverlay)
+            if (!protect) { RestoreExternalHud(); return; }
+            if (_externalHud && _hudCamera && _uiCamera && _hudCamera.isActiveAndEnabled &&
+                _externalHud.renderMode == RenderMode.ScreenSpaceCamera)
+            {
+                if (Time.unscaledTime >= _nextHudSync)
+                {
+                    _nextHudSync = Time.unscaledTime + 0.25f;
+                    SyncHudLayers();
+                }
+                SyncHudCamera();
                 return;
-            if (_externalHud || _hudCamera) RestoreExternalHud();
+            }
+            if (_externalHud || _hudCamera || _uiCamera) RestoreExternalHud();
             if (Time.unscaledTime < _nextHudSearch) return;
             _nextHudSearch = Time.unscaledTime + 0.5f;
             int count = Camera.allCamerasCount;
@@ -1178,7 +1253,8 @@ namespace Radiance
             for (int i = 0; i < count; i++)
             {
                 Camera camera = _hudCameras[i];
-                if (!camera || camera.cameraType != CameraType.Game || camera.targetTexture != null ||
+                if (!camera || camera.cameraType != CameraType.Game ||
+                    (camera.targetTexture != null && camera.targetTexture != _world) ||
                     camera.targetDisplay != 0 || camera.name != "Camera Mid") continue;
                 for (Transform parent = camera.transform.parent; parent; parent = parent.parent)
                 {
@@ -1187,21 +1263,29 @@ namespace Radiance
                     Canvas canvas = panel.GetComponent<Canvas>();
                     if (!canvas || !canvas.isRootCanvas || canvas.renderMode != RenderMode.ScreenSpaceCamera ||
                         canvas.worldCamera != camera || !panel.Find("ThirdCam UI subroot")) break;
-                    var diagram=panel.Find("ThirdCam UI subroot/Airspeed group/Orbit Draw");
-                    if (!diagram)
+                    Camera nearCam = null;
+                    for (int j = 0; j < count; j++)
                     {
-                        foreach (var line in panel.GetComponentsInChildren<LineRenderer>(true))
-                            if (line.name=="OrbitShape_orbit") { diagram=line.transform; break; }
+                        var cand = _hudCameras[j];
+                        if (cand && cand.name == "Camera Near" && cand.transform.parent == camera.transform.parent)
+                        { nearCam = cand; break; }
                     }
-                    if (DiagramVisible(diagram)) break;
-                    _orbitDiagram=diagram;
                     _hudCamera = camera;
+                    _hudNearCamera = nearCam;
                     _externalHud = canvas;
                     _hudOrder = canvas.sortingOrder;
-                    canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                    // Keep the readouts below the game's pause and menu overlays.
-                    canvas.sortingOrder = -10;
-                    Logger.LogInfo("Third-person HUD moved after bloom on " + parent.name);
+                    _hudLayer = PickHudLayer();
+                    var go = new GameObject("RadianceExternalHudCamera") { hideFlags = HideFlags.HideAndDontSave };
+                    go.transform.SetParent(camera.transform, false);
+                    go.transform.localPosition = Vector3.zero;
+                    go.transform.localRotation = Quaternion.identity;
+                    go.transform.localScale = Vector3.one;
+                    _uiCamera = go.AddComponent<Camera>();
+                    SyncHudLayers();
+                    SyncHudCamera();
+                    canvas.worldCamera = _uiCamera;
+                    _nextHudSync = Time.unscaledTime + 0.25f;
+                    Logger.LogInfo($"Post-grader external HUD camera ready on {parent.name} (layer={_hudLayer}, objects={_hudLayerBackup.Count}, depth={_uiCamera.depth:F1})");
                     return;
                 }
             }
@@ -1371,7 +1455,7 @@ namespace Radiance
             {
                 _gradeLive = _bloomWanted = _tonemapWanted = false;
             }
-            UpdateExternalHud(_protectExternalHud.Value && _bloomWanted && _gradeLive);
+            UpdateExternalHud(_protectExternalHud.Value && _gradeLive && (_bloomWanted || _enableHDR.Value) && DesktopOnly());
             if (!_tonemapWanted && _tonemap != null && _tonemap.Ready)
                 _tonemap.Restore(GameBinding.FindLive(_graderType));
 
