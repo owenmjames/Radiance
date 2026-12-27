@@ -107,6 +107,16 @@ Add subtle, location-accurate artificial lighting on the dark side of inhabited 
 
 **Done when** real in-game bases glow faintly on the night sides of N31, Ashir, Telios, and other populated bodies at matching coordinates from orbit down to approach, fade naturally at dawn, and never clip or wash out the starfield or horizon airglow.
 
+## 8. Higher-quality starfield (prospective, lowest priority)
+
+Replace or supplement the stock LDR skybox with a sharper, higher-dynamic-range starfield and galactic band once all core lighting milestones are complete.
+
+- [ ] Audit the stock skybox resolution, compression/banding artifacts, and dynamic range (especially around the Milky Way core and behind planetary limbs where Rayleigh + dust extinction reddens bright background regions).
+- [ ] Evaluate a higher-resolution HDR starfield/skybox or procedural point-star layer with realistic stellar color temperatures and magnitude distribution, keeping total background luminance restrained so it fits naturally under the shared `1×` exposure ceiling (`MaxGain = 1`, `DarkSkyBoostStops = 0`).
+- [ ] Verify clean interaction with atmospheric transmittance/extinction along the night limb, stratified airglow, scene bloom (avoiding shimmering/aliasing star pixels or blown-out Milky Way bloom), and stereo comfort in VR.
+
+**Done when** stars and galactic dust lanes remain crisp without banding or aliasing across desktop and VR, scale cleanly with shared scene exposure, and redden naturally behind planetary atmospheres without dominating the night sky.
+
 ## Verification for each milestone
 
 Use the [live testing controls](LIVE.md) for matched camera angles and fixed-exposure comparisons. Repeat with automatic exposure, compare frame times against the starting build, and restore normal camera and exposure controls afterward. Prefer camera-only surveys for visual checks. Use an actual flight when testing terrain streaming or body transitions.
