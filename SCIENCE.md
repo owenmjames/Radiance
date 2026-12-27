@@ -29,25 +29,39 @@ such.
 
 ## 1. Atmospheric Scattering & Transmittance (N31)
 
+- **Host star (`NOREN_STAR`) spectrum:** *Flight of Nova*'s star `NOREN_STAR`
+  has a noticeably warmer spectrum than Earth's G2V Sun (`_LocalStarColor ≈
+  (1.0, 0.83, 0.65)` in Gamma ≈ `(1.00, 0.66, 0.38)` linear, late-G/early-K
+  analogue). Precomputing atmospheres with Earth's blue-heavy G2V curve
+  (`440/550/680 = 1.91 / 1.85 / 1.47`, `B/R = 1.30`) injects ~`2×` excess blue
+  into the multiple-scattering tables, turning dry orange desert horizons cyan
+  and shifting burnt-orange terrain toward pink/magenta. Future planetary
+  Bruneton profiles (e.g., Telios in Milestone 6) must account for
+  `NOREN_STAR`'s warmer spectrum rather than assuming Earth's G2V solar curve.
+  *(Approximation: N31's `v5` bake uses a conservative late-G curve
+  `{0.88, 1.00, 1.06}` at `440/550/680 nm`—halfway toward linear
+  `NOREN_STAR`—so the overhead sky remains crisp Rayleigh blue while the dusty
+  horizon neutralizes to ivory.)*
 - **Reference body:** N31 (`NVA-31`) is an Earth-scale desert world (~12,700 km
   diameter) whose Flight of Nova atmospheric density profile is modeled on
   Earth (breathable N₂/O₂ analog, ~78% N₂ / ~21% O₂, ~1% Ar/trace gases).
 - **Model:** Precomputed Eric Bruneton (2017) atmospheric scattering tables
   (`Bruneton/N31.bin` and `Bruneton/N31Sky.bin`) computed through scattering
-  order 4 at three reference wavelengths (680, 550, 440 nm):
+  order 4 at three reference wavelengths (440, 550, 680 nm):
   - Model radius `R = 6360 km`, top of atmosphere `T = 6460 km` (100 km shell),
     scaled uniformly to the rendered planet radius.
-  - Rayleigh scale height `8.0 km`, Mie aerosol scale height `1.2 km` with
-    Henyey–Greenstein asymmetry `g = 0.8`.
-  - Ozone absorption profile (300 DU, centered at 25 km, 15 km half-width).
-  - Solar spectrum normalized at 550 nm; Lambertian ground albedo `0.24`.
-- **Mineral dust column:** Transmittance alpha stores dimensionless vertical
-  and slant dust optical depth (`0.011 / km` at surface, `3.5 km` scale height,
-  vertical τ = `0.0385`), allowing exact finite-segment subtraction without
-  division underflow on grazing rays. Extinction uses Beer–Lambert
-  `exp(-dustTau)`. *Approximation:* dust is not coupled into the
-  multiple-scattering solve; its warm tint redistributes existing scattered
-  light weighted by the dust fraction of total optical depth.
+  - Rayleigh scale height `8.0 km`; ozone absorption profile (300 DU,
+    centered at 25 km, 15 km half-width).
+  - **Coupled mineral-dust aerosol layer (`v5`):** `H = 3.5 km`, vertical
+    `τ₅₅₀ = 0.09`, coarse-mode Ångström exponent `0.45`, dry iron-oxide
+    spectral single-scattering albedo `ω₀ = (0.86, 0.93, 0.97)` (`440/550/680
+    nm`), Henyey–Greenstein asymmetry `g = 0.72`, and warm desert Lambertian
+    ground albedo `(0.16, 0.21, 0.26)`.
+  - Dust extinction and multiple scattering are baked directly into `tr.rgb`,
+    `s`, and `N31Sky.bin`—no separate `exp(-tr.a)` extinction or post-hoc
+    horizon cyan/sand/terrain-chroma tint hacks remain in `Bloom.hlsl`'s
+    unified path. `aerosols(s)` uses the exact spectral Mie extrapolation
+    factor `(1, 0.451432, 0.18905)`.
 - **Reddening along the night limb:** On deep-night orbital views, Rayleigh +
   dust extinction removes blue and green far faster than red (`λ⁻⁴`), turning
   bright stars and the Milky Way directly behind the limb dark red. Keeping the
@@ -220,11 +234,17 @@ such.
     `west.png` and `p125a/b.png`. Restore `bounce all` when finished.
     Run `python3 tools/n31_colour.py CAPTURE_DIRECTORY` with NumPy and Pillow.
     It averages linearized sRGB by solid angle, converts to the game's gamma
-    space and normalizes luminance. Full-disk RGB ratios were 1.247/0.933/0.933
-    at noon and 0.972/0.982/1.263 at 125°. Hull lighting samples five annuli
-    at each phase. Other worlds use the integrated disk. Colour blends from
-    the ground table over the first 100 km. Beyond 125° the last measured hue
-    is held while the Lambert phase function continues to zero.
+    space and normalizes luminance. Re-measured with the `v5` mineral-dust and
+    warm `NOREN_STAR` LUT (`scale = 0.003931`, ship at `1,000 km` orbit):
+    full-disk RGB ratios were `1.316/0.919/0.872` at noon and
+    `1.126/0.951/1.112` at 125° (previously `1.247/0.933/0.933` and
+    `0.972/0.982/1.263` on the Earth G2V LUT). Low-altitude surface hues in
+    `ReflectedColour.BodyGround` replace the game's inert `vb` placeholder
+    (`(1.000, 0.66, 0.23)` on all three bodies): `N31 = (1.000, 0.663, 0.617)`,
+    `ASH = (1.000, 0.804, 0.557)`, `TOS = (1.000, 0.928, 0.709)`. Hull lighting
+    samples five annuli at each phase. Other worlds use the integrated disk.
+    Colour blends from `N31Ground` over the first 100 km. Beyond 125° the last
+    measured hue is held while the Lambert phase function continues to zero.
   - **Terrain and globes.** Local materials receive a scalar at the point below
     the observer. On opaque orbital N31, both moon globes and depth-matched
     Ashir tiles, the shader replaces this contribution with directional RGB

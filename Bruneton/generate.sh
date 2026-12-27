@@ -12,4 +12,5 @@ sed -i 's@<glad/glad.h>@<epoxy/gl.h>@;s/^ private:/ public:/' "$root"/atmosphere
 make -C "$root" atmosphere/definitions.glsl.inc atmosphere/functions.glsl.inc
 g++ -std=c++17 -O2 -I"$root" generate.cpp "$root"/atmosphere/model.cc -lepoxy -o "$root"/generate
 EGL_PLATFORM=surfaceless "$root"/generate
-python3 dust.py
+# Mineral dust is now coupled directly into the 4-order scattering solve above;
+# do not run dust.py to pack duplicate uncoupled extinction into transmittance alpha.

@@ -7,15 +7,16 @@ namespace Radiance
     {
         internal static float Luminance(Color c) => .2126f*c.r+.7152f*c.g+.0722f*c.b;
 
-        // tools/n31_colour.py, fixed-exposure orbital survey. Each row starts
+        // tools/n31_colour.py, fixed-exposure orbital survey (v5 mineral-dust
+        // + warm NOREN_STAR LUT, scale=0.003931, bounce=off). Each row starts
         // with the integrated disk, then annuli from limb to centre in steps
         // of 0.2 in outgoing cosine. Phase knots 0, 45, 90, 125 degrees.
         private static readonly Color[,] Profile = {
-            {new Color(1.247f,.933f,.933f),new Color(.971f,.996f,1.124f),new Color(1.071f,.967f,1.120f),new Color(1.196f,.940f,1.016f),new Color(1.267f,.928f,.925f),new Color(1.310f,.924f,.844f)},
-            {new Color(1.257f,.930f,.934f),new Color(1.018f,.984f,1.100f),new Color(1.175f,.947f,1.009f),new Color(1.240f,.933f,.957f),new Color(1.276f,.926f,.916f),new Color(1.303f,.921f,.890f)},
-            {new Color(1.199f,.937f,1.034f),new Color(1.025f,.982f,1.101f),new Color(1.166f,.946f,1.050f),new Color(1.231f,.931f,1.009f),new Color(1.255f,.925f,.990f),new Color(1.273f,.913f,1.061f)},
+            {new Color(1.316f,.919f,.872f),new Color(.958f,.993f,1.189f),new Color(1.104f,.958f,1.113f),new Color(1.289f,.921f,.936f),new Color(1.357f,.911f,.831f),new Color(1.395f,.909f,.743f)},
+            {new Color(1.330f,.916f,.857f),new Color(1.044f,.974f,1.128f),new Color(1.228f,.935f,.971f),new Color(1.326f,.918f,.852f),new Color(1.358f,.912f,.813f),new Color(1.390f,.905f,.794f)},
+            {new Color(1.267f,.922f,.981f),new Color(1.062f,.969f,1.126f),new Color(1.221f,.932f,1.018f),new Color(1.330f,.911f,.912f),new Color(1.343f,.909f,.894f),new Color(1.368f,.895f,.958f)},
             // The central annulus is in shadow in the crescent captures.
-            {new Color(.972f,.982f,1.263f),new Color(.974f,.995f,1.122f),new Color(.997f,.981f,1.197f),new Color(.982f,.969f,1.364f),new Color(.973f,.974f,1.332f),new Color(.973f,.974f,1.332f)}
+            {new Color(1.126f,.951f,1.112f),new Color(1.082f,.969f,1.068f),new Color(1.087f,.965f,1.091f),new Color(1.196f,.928f,1.131f),new Color(1.210f,.903f,1.339f),new Color(1.210f,.903f,1.339f)}
         };
 
         internal static float PhaseIndex(float cosine)

@@ -148,7 +148,7 @@ float4 inscatter(float r,float p,float ms,float nu,bool down) {
                 scattering.SampleLevel(linearClamp,uvw+float3(.125,0,0),0),frac(n));
 }
 float3 aerosols(float4 s) {
-    return s.rgb*(s.a/max(s.r,1e-6))*float3(1,.427979,.175292);
+    return s.rgb*(s.a/max(s.r,1e-6))*float3(1,.451432,.18905);
 }
 Texture2D<float4> skyIrradiance : register(t5);
 
@@ -306,7 +306,7 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         tr=path.rgb;
         dustTau=path.a;
     }
-    float g=0.8;
+    float g=0.72;
     float phase=0.0596831037*(1+nu*nu);
     float miePhase=phase*2*(1-g*g)/((2+g*g)*pow(max(1+g*g-2*g*nu,.04),1.5));
     if (unified) {
@@ -351,8 +351,9 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 surface*=lerp(factor,1,night);
             }
         }
-        float dustT=exp(-dustTau);
-        tr*=dustT;
+        // Mineral dust extinction and multiple scattering are baked directly
+        // into N31.bin (tr.rgb, s, and N31Sky.bin); do not apply a second
+        // exp(-tr.a) extinction or post-hoc horizon/sand tint filter.
         if(view==2) return float4(encodeScene(tr),base.a);
         float3 transmitted=surface*tr;
         // Show the actual Far illumination factors, then both additive terms.
@@ -361,54 +362,6 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         if(view==5 || view==6)
             return float4(min(encodeScene(view==5 ? transmitted : scatter)*gain,65504),base.a);
         if(view==7) scatter/=3.14159265;
-        // Keep low, sunlit horizon haze pale blue. Narrow the red-green
-        // gap in scattered light at constant luminance, leaving the
-        // transmitted surface, warm sunsets and orbital limb alone.
-        float horizon=1-smoothstep(.018,.155,abs(p/r));
-        float lowSunlit=smoothstep(.04,.32,ms)*(1-smoothstep(5,22,radius-R));
-        float3 combined=transmitted+scatter;
-        float cyan=min(scatter.g,scatter.b)-scatter.r;
-        // Warm clouds can already neutralize the haze. Limit the shift
-        // to the remaining cyan in the visible pixel.
-        float visibleCyan=min(combined.g,combined.b)-combined.r;
-        float shift=.68*max(0,min(cyan,visibleCyan))*horizon*lowSunlit;
-        scatter.rg+=float2(.7152,-.2126)*shift/(.7152+.2126);
-        // Exponential mineral aerosol column from Bruneton transmittance
-        // alpha. Use the same finite segment for objects, ground and sky.
-        // Estimate sunlight at the densest point, even for orbital cameras.
-        float tDense=clamp(-p,0,distance);
-        float3 dense=entry+tDense*dir;
-        float dustDay=smoothstep(.015,.32,dot(dense,sun.xyz)/R);
-        // Blue air in front of the dust screens long, descending views.
-        float descent=max(0,r-length(dense));
-        float slant=(1-exp(-descent/8))/max(.055,-p/r);
-        float screen=exp(-.12*slant);
-        float3 lum=float3(.2126,.7152,.0722);
-        float3 sand=float3(1.26,.956,.67);
-        float3 dustLight=dot(scatter,lum)*sand;
-        // Approximate tint, not extra extinction. Use the fraction of
-        // interactions due to dust to soften the response in thin air.
-        // Normalize the share to the reference vertical column.
-        float dustShare=dustTau/max(1e-5,dustTau+airTau);
-        float tint=1-exp(-16*dustTau);
-        float above=.64*tint*lerp(.82,1,smoothstep(0,.15,dustShare));
-        // Retain the established terrain and orbital grade on descending
-        // paths. Blend across one aerosol tangent angle, sqrt(2H/R).
-        float muDense=abs((p+tDense)/R);
-        float below=.64*(1-exp(-22*dustTau))*smoothstep(.008,.072,dustTau)
-            *(1-.95*smoothstep(.02,.26,muDense));
-        float fraction=lerp(below,above,
-            smoothstep(-.0332,0,p/r))*dustDay*screen;
-        scatter=lerp(scatter,dustLight,fraction);
-        // Warm cloud streaks arrive through the Far sky. Neutralize
-        // their transmitted tint before adding the dusty air back in.
-        if (!mid && !ground && !clipped) {
-            float cloudBand=1-smoothstep(.14,.44,abs(p/r));
-            float warmCloud=smoothstep(0,.24,(transmitted.r-transmitted.g)/max(transmitted.r,1e-6));
-            float3 ivory=float3(1.06,.992,.902);
-            transmitted=lerp(transmitted,dot(transmitted,lum)*ivory,
-                .86*warmCloud*cloudBand*lowSunlit);
-        }
         float3 light=transmitted+scatter;
         if (!mid && (view==0 || view==7 || view==8)) {
             light+=nightAirglow(entry,dir,r,p,distance,sun.xyz,tr);
@@ -416,26 +369,9 @@ float4 atmosphere(Varying v, out float z, bool unified) {
             // limb bridges smoothly from lit night terrain into the airglow shell.
             float muMid=dot(normalize(entry+clamp(-p,0,distance)*dir),sun.xyz);
             float ambNight=1-smoothstep(-0.16,0.04,muMid);
-            float dustFrac=saturate((1-dustT)/max(1e-4,1-tr.g));
+            float dustFrac=saturate((1-tr.r)/max(1e-4,1-tr.b))*0.5;
             float3 nightTint=lerp(float3(0.56,0.64,0.78),float3(0.95,0.62,0.36),dustFrac*0.75);
             light+=(1-tr)*nightTint*(ambNight*9.5e-6);
-        }
-        // Gently desaturate warm terrain through blue haze at constant
-        // luminance, without biasing the mixture toward green.
-        if (!mid && (ground || clipped) && surface.r>surface.b) {
-            float3 Y=float3(.2126,.7152,.0722);
-            float y=dot(light,Y);
-            float warm=saturate((surface.r-surface.b)/max(surface.r,1e-6));
-            float veil=saturate(1-tr.b);
-            float blueAir=saturate((scatter.b-scatter.r)/max(light.b,1e-6));
-            float neutral=warm*veil*blueAir;
-            // Reduce residual desert chroma without changing the sky or opaque haze.
-            // Soften sunlit desert close to the surface. Fade with both
-            // camera altitude and path length, retaining the orbital grade.
-            float localDay=smoothstep(0,.35,ms)*(1-smoothstep(4,18,radius-R));
-            float nearby=1-smoothstep(5,25,distance);
-            float terrainChroma=(.16+.085*localDay*nearby)*warm*smoothstep(0,.35,tr.g);
-            light=lerp(light,y,neutral+(1-neutral)*terrainChroma);
         }
         float3 result=encodeScene(max(0,light))*gain;
         // Compress bright opaque Mid surfaces before bloom and metering.
