@@ -98,7 +98,7 @@ namespace Radiance
                     if(invalidAlpha) probeBlock.SetFloat(SurfaceAlpha,alpha);
                     if(hasSpec) {
                         Color spec=saved.HasColor(GlobeSpecular)?saved.GetColor(GlobeSpecular):mat.GetColor(GlobeSpecular);
-                        float scale=lunar ? 0 : .08f;
+                        float scale=lunar ? 0 : plugin.TeliosGlobeGlint;
                         probeBlock.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
                     }
                     if(stripTwilight) probeBlock.SetColor(TwilightColor,Color.black);
@@ -119,7 +119,7 @@ namespace Radiance
                 }
                 if(hasSpec) {
                     Color spec=saved.HasColor(GlobeSpecular)?saved.GetColor(GlobeSpecular):mat.GetColor(GlobeSpecular);
-                    float scale=lunar ? 0 : .08f;
+                    float scale=lunar ? 0 : plugin.TeliosGlobeGlint;
                     draw.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
                 }
                 if(stripTwilight) draw.SetColor(TwilightColor,Color.black);

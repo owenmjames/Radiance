@@ -13,8 +13,9 @@ namespace Radiance
         [DllImport("RadianceBloom")] private static extern int OrbitReload(IntPtr state,byte[] code,int bytes);
         private string _liveDir, _session, _pending;
         private float _pollAt, _liveEV, _liveHeight=-1, _bearing, _pitch;
-        private float? _liveScatter, _liveGlint;
+        private float? _liveScatter, _liveGlint, _liveTosGlint;
         private float GlobeGlint => Mathf.Clamp01(_liveGlint ?? _globeGlint.Value);
+        private float TeliosGlobeGlint => Mathf.Clamp01(_liveTosGlint ?? _teliosGlobeGlint.Value);
         private byte[] _liveProgram;
         private bool _liveHold, _locked, _posed;
         private Quaternion _lockedRotation;
@@ -54,15 +55,15 @@ namespace Radiance
             _posed=false;
         }
         // Reposition only the rendering cameras, leaving the vessel and save alone.
-        private void LiveAltitude(Vector3 center)
+        private void LiveAltitude(Vector3 center, float bodyRadius)
         {
             if(_liveHeight<0 || !_isN31 || _poseBody!=_checkedBody) return;
             Vector3 up=(_far.transform.position-center).normalized;
             Vector3 north=Vector3.ProjectOnPlane(Vector3.up,up);
             if(north.sqrMagnitude<1e-5f) north=Vector3.ProjectOnPlane(Vector3.forward,up);
             var look=Quaternion.LookRotation(north,up)*Quaternion.Euler(-_pitch,_bearing,0);
-            _lastAltitude=new Viewpoint{body=_checkedBody,offset=up*(_airRadius+_liveHeight*1000),rotation=look};
-            SetLiveCamera(center+up*(_airRadius+_liveHeight*1000),look);
+            _lastAltitude=new Viewpoint{body=_checkedBody,offset=up*(bodyRadius+_liveHeight*1000),rotation=look};
+            SetLiveCamera(center+up*(bodyRadius+_liveHeight*1000),look);
         }
         private void LoadProgram(byte[] data)
         {
@@ -81,7 +82,7 @@ namespace Radiance
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
             _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all"; _nextPlanetApply=0;
             _norenStar.ResetLive();
-            EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=null; _surgeStrength=1; _regolith=true;
+            EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
             if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
             _liveProgram=null;
@@ -197,6 +198,26 @@ namespace Radiance
                         Reply("OK "+string.Join(" | ",parts));
                         return;
                     }
+                    case "skyinfo": {
+                        var parts = new System.Collections.Generic.List<string>();
+                        parts.Add($"fog={RenderSettings.fog} fogCol={RenderSettings.fogColor} skybox={(RenderSettings.skybox ? RenderSettings.skybox.name + "(" + RenderSettings.skybox.shader?.name + ")" : "<none>")}");
+                        foreach (var cam in new[] { _far, _mid, _near })
+                            if (cam) parts.Add($"{cam.name}:clip={cam.nearClipPlane:G4}..{cam.farClipPlane:G4},clear={cam.clearFlags},bg={cam.backgroundColor}");
+                        foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) {
+                            if (!r || !r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy) continue;
+                            string sh = r.sharedMaterial && r.sharedMaterial.shader ? r.sharedMaterial.shader.name : "";
+                            string nm = r.name;
+                            if (nm.IndexOf("Atmo", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                nm.IndexOf("Sky", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                nm.IndexOf("Horizon", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                sh.IndexOf("Atmo", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                sh.IndexOf("Sky", StringComparison.OrdinalIgnoreCase) >= 0) {
+                                parts.Add($"R:{nm}({sh},q={r.sharedMaterial?.renderQueue},L={r.gameObject.layer},p={r.transform.parent?.name})");
+                            }
+                        }
+                        Reply("OK " + string.Join(" | ", parts));
+                        return;
+                    }
                     case "star":
                         Reply("OK "+_norenStar.Summary(_binding));
                         return;
@@ -234,6 +255,7 @@ namespace Radiance
                     case "regolith": _regolith=Number(arg,0,1)>.5f; break;
                     case "twopass": _twoPassMoon=Number(arg,0,1)>.5f; break;
                     case "glint": _liveGlint=Number(arg,0,1); break;
+                    case "tosglint": _liveTosGlint=Number(arg,0,1); break;
                     case "scatter": _liveScatter=Number(arg,0,8); break;
                     case "view":
                         if(!UnifiedAir || _stockOverride || _airFrame<Time.frameCount-1)
@@ -270,7 +292,7 @@ namespace Radiance
             }
         }
         private string LiveStatus() => FormattableString.Invariant(
-            $"frame={Time.frameCount} armed={_armed} body={_binding?.ActiveBodyName} altitude_m={_binding?.Altitude:F0} air={_airFrame>=Time.frameCount-1} unified={_unifiedFrame && !_stockOverride} view={_airView} scale={_renderScale:G6} held={_liveHold || _holdGain || _airView!=0} manualHold={_holdGain} liveHold={_liveHold} ev={_liveEV} scatter={AirScale} gaincap={SceneCeiling:G4} skystrength={_skyStrength} daymeter={_dayMeter} daylight={_captureDaylight:F3} skyprobe={_skyProbeFrame>=Time.frameCount-1} skyfill={(_liveSkyFill?1:0)} shine={(_liveShine?1:0)} shineActive={ShineEnabled} regolith={_regolith} twopass={(_twoPassMoon?1:0)} surge={_surgeStrength} ash={_ashirLight.phase:F3}/{_ashirLight.radius:F3}/{_ashirLight.gain:F4} tos={_teliosLight.phase:F3}/{_teliosLight.radius:F3}/{_teliosLight.gain:F4} glint={GlobeGlint} proxy={_proxyAir} custom={_liveProgram!=null} camera_km={_liveHeight} posed={_poseFrame>=Time.frameCount-1} survey=1 paused={_paused} clean={_clean} size={Screen.width}x{Screen.height}");
+            $"frame={Time.frameCount} armed={_armed} body={_binding?.ActiveBodyName} altitude_m={_binding?.Altitude:F0} air={_airFrame>=Time.frameCount-1} unified={_unifiedFrame && !_stockOverride} view={_airView} scale={_renderScale:G6} held={_liveHold || _holdGain || _airView!=0} manualHold={_holdGain} liveHold={_liveHold} ev={_liveEV} scatter={AirScale} gaincap={SceneCeiling:G4} skystrength={_skyStrength} daymeter={_dayMeter} daylight={_captureDaylight:F3} skyprobe={_skyProbeFrame>=Time.frameCount-1} skyfill={(_liveSkyFill?1:0)} shine={(_liveShine?1:0)} shineActive={ShineEnabled} regolith={_regolith} twopass={(_twoPassMoon?1:0)} surge={_surgeStrength} ash={_ashirLight.phase:F3}/{_ashirLight.radius:F3}/{_ashirLight.gain:F4} tos={_teliosLight.phase:F3}/{_teliosLight.radius:F3}/{_teliosLight.gain:F4} glint={GlobeGlint} tosglint={TeliosGlobeGlint} proxy={_proxyAir} custom={_liveProgram!=null} camera_km={_liveHeight} posed={_poseFrame>=Time.frameCount-1} survey=1 paused={_paused} clean={_clean} size={Screen.width}x{Screen.height}");
         private IEnumerator LiveCapture()
         {
             yield return null;

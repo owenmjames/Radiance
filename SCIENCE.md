@@ -105,6 +105,27 @@ such.
   prevents artificial starfield amplification from turning this physical
   extinction into an exaggerated red band.
 
+### Telios (`TOS`) Thin CO₂/Dust Atmosphere (Milestone 6)
+
+- **Folded-in `TeliosAtmoFix` flight/atmosphere model (`TeliosFix.cs`):**
+  Telios's gameplay atmosphere matches the `TeliosAtmoFix` rebalance (`atmo_airDensity_Divisor = 60`
+  → `ρ₀ = 1.196 / 60 = 0.01993 kg/m³`, Mars-like; `atmo_airDensity_PowDivisor = 60,000`
+  → scale height `H = 60,000 / |ln(0.00055)| = 7,994 m ≈ 8.0 km`; `flightMode_Space_AltitudeThreshold = 65,593 m`;
+  `MEREEK` station moved from `75 km` to `150 km`, `MER-75 → MER-150`, `v = 3,740.1 m/s`).
+  Standalone `TeliosAtmoFix.dll` is replaced by `[Telios] EnableAtmosphereAndMereekFix = true`.
+- **Precomputed LUT (`Bruneton/Telios.bin` + `TeliosSky.bin`):**
+  - Model radius `R = 2,703.1 km`, top `T = 2,803.1 km` (`100 km` shell covering `65.6 km` space threshold).
+  - CO₂ Rayleigh scattering: `H_ray = 8.0 km`, `β_R = 0.0252 × β_R(Earth)` (`(1/60)` density × `1.51` CO₂ cross-section/mass ratio). Zero O₂/O₃ ozone.
+  - Mineral dust haze: `H_dust = 6.0 km`, vertical `τ₅₅₀ = 0.045`, Ångström `0.35`, pale ochre/silicate `ω₀ = (0.84, 0.92, 0.97)`, `g = 0.70`, ground albedo `(0.18, 0.25, 0.28)` (`B, G, R`).
+  - Shared M3.2V `3,350 K` `NOREN_STAR` spectrum `{0.433, 1.00, 1.542}` (exact RGB Mie extrapolation `[1.0, 0.437202, 0.176788]`).
+  - Bake stats: `tr zenith = [0.9575, 0.9531, 0.9458]`, `tr horiz = [0.3198, 0.2832, 0.2347]`, `sc max = [1.1318, 0.6719, 0.2388, 1.2715]`, `0` NaN/Inf. `TeliosSky.bin` noon = `(1.000, 0.669, 0.293)` (raw `[0.0641, 0.0429, 0.0188]`).
+  - **No airglow** (`AirglowScale = 0`); **pressure-scaled night scatter** (`NightScatterScale = 0.025`); **no clouds** (`HasClouds = false`); **`TeliosGlobeSpecular = 0`** (removes unclamped back-side Phong glare from `SolidPlanetGamma_III`).
+- **Key multi-world runtime findings:**
+  - `LinearSkyProbe = true` and `SkyFillScale = 0` on Telios: passing `.gamma`-encoded `TeliosSky.bin` into linear `SphericalHarmonicsL2` inflated `R/G/B` by `4.5×/5.6×/8.8×` (turning `Camera Mid` terrain icy blue under `wb = 0.5`), and any nonzero `skyfill` created a `1,500 m` seam because `Camera Mid` reads `ambientProbe` while `Camera Far` uses `Bloom.hlsl` `surfaceIllumination()`.
+  - Hiding `planetForge_sky` (`SgtSkyModel`, `Space Graphics Toolkit/Sky`) on local Bruneton worlds removes Telios's stock olive-green, camera-flipping sky dome completely.
+  - Widening the transparent globe-shell snap in `Bloom.hlsl` from `smoothstep(0.25, 1.0, abs(above - offset))` to `smoothstep(1.0, 3.5, abs(above - offset))` covers `SolidPlanet_FullScale`'s displaced `11.42 km` Z-buffer edge on Telios (`globeOffsetKm = 10.97`), eliminating the floating dark-gap shell at `150 km` orbit.
+  - Re-measured un-adapted M3.2V `TeliosGround = (1.000, 0.718, 0.429)` (inverted from `SgtSky`-hidden `wb = 0.5` sunlit terrain `[1.000, 0.801, 0.619]`), replacing the old G2V `(1.000, 0.928, 0.709)` that caused cyan-blue belly bounce under `wb = 0.5`.
+
 ## 2. Stratified Night Airglow (N31)
 
 - **Physical origin:** Faint upper-atmospheric chemiluminescence driven by

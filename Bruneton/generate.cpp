@@ -3,9 +3,60 @@
 #include <cstdio>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include "atmosphere/model.h"
 using namespace atmosphere;
-int main(){
+struct Profile {
+  const char *name;
+  const char *base_out;
+  const char *sky_out;
+  double bottom_m;
+  double top_m;
+  double ray_scale_m;
+  double ray_factor;
+  double ozone_du;
+  double dust_scale_m;
+  double dust_tau_550;
+  double dust_angstrom;
+  double dust_ssa[3];
+  double mie_g;
+  double ground_albedo[3];
+  double sunlight[3];
+};
+int main(int argc, char **argv){
+ const char *which = argc > 1 ? argv[1] : "n31";
+ // Reference wavelengths are 440, 550 and 680 nm.
+ // NOREN_STAR main-sequence M3.2V Planck blackbody (3350 K, L=0.01124 L_sun,
+ // M~0.34 M_sun, giving 1.00 S_earth at N31's 0.10602 AU orbit).
+ const Profile n31 = {
+   "N31", "N31.bin", "N31Sky.bin",
+   6360000.0, 6460000.0,
+   8000.0, 1.0, 300.0,
+   3500.0, 0.09, 0.45,
+   {0.86, 0.93, 0.97}, 0.72,
+   {0.16, 0.21, 0.26},
+   {0.433, 1.00, 1.542}
+ };
+ // Telios thin CO2/dust atmosphere matching TeliosAtmoFix rebalance:
+ //   atmo_airDensity_Divisor = 60 -> rho0 = 1.196/60 = 0.01993 kg/m^3 (Mars-like)
+ //   atmo_airDensity_PowDivisor = 60000 -> H = 60000 / |ln(0.00055)| = 7994 m ~ 8.0 km
+ //   CO2 Rayleigh scattering cross-section/mass ~ 1.51x air -> 0.0252x Earth beta_R
+ //   Zero O2/O3 ozone; light mineral dust haze (H=6 km, tau_550=0.045, g=0.70)
+ //   Under the same M3.2V 3350 K NOREN_STAR spectrum.
+ const Profile telios = {
+   "Telios", "Telios.bin", "TeliosSky.bin",
+   2703100.0, 2803100.0,
+   8000.0, 0.0252, 0.0,
+   6000.0, 0.045, 0.35,
+   {0.84, 0.92, 0.97}, 0.70,
+   {0.18, 0.25, 0.28},
+   {0.433, 1.00, 1.542}
+ };
+ const Profile *p = nullptr;
+ if (strcmp(which, "n31") == 0) p = &n31;
+ else if (strcmp(which, "telios") == 0) p = &telios;
+ else { fprintf(stderr, "Unknown profile '%s' (expected 'n31' or 'telios')\n", which); return 10; }
+
  auto d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
  if(!eglInitialize(d,nullptr,nullptr)||!eglBindAPI(EGL_OPENGL_API)) return 1;
  EGLint config[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_NONE};
@@ -14,41 +65,30 @@ int main(){
  EGLint attrs[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,1,EGL_NONE};
  auto context=eglCreateContext(d,cfg,EGL_NO_CONTEXT,attrs);
  if(!eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,context)) return 3;
- fprintf(stderr,"Precomputing on %s\n",glGetString(GL_RENDERER));
+ fprintf(stderr,"Precomputing %s on %s\n", p->name, glGetString(GL_RENDERER));
  std::vector<double> wavelengths,flux,ray,mie,ext,absorption,ground;
  // RGB spectral samples from Bruneton's Earth demo (see license).
- // Reference wavelengths are 440, 550 and 680 nm.
- //
- // N31 desert-world profile: Earth-like N2/O2 Rayleigh + 300 DU ozone
- // coupled directly with a dry mineral-dust aerosol layer (3.5 km scale
- // height, coarse-mode Angstrom exponent 0.45, iron-oxide single-scattering
- // albedo absorbing in blue and conservative in red, g=0.72) and N31's
- // muted-rose desert ground albedo (linear-weighted Y ~ 0.23).
  const int samples[]={440,550,680};
- // NOREN_STAR main-sequence M3.2V Planck blackbody (3350 K, L=0.01124 L_sun,
- // M~0.34 M_sun, giving 1.00 S_earth at N31's 0.10602 AU orbit).
- const double sunlight[]={0.433,1.00,1.542};
  const double ozone[]={1.582e-26,3.5e-25,1.209e-25};
- const double dust_ssa[]={0.86,0.93,0.97};       // dry iron-oxide mineral dust
- const double ground_albedo[]={0.16,0.21,0.26};  // warm orange-ochre desert albedo
- const double dust_scale_m=3500.0;
- const double dust_tau_550=0.09;                 // arid desert vertical dust optical depth
- const double dust_angstrom=0.45;
  for(int i=0;i<3;i++){
     int w=samples[i];
-    wavelengths.push_back(w); flux.push_back(sunlight[i]/sunlight[1]);
-    ray.push_back(1.24062e-6*pow(w*.001,-4));
-    double b_ext=(dust_tau_550/dust_scale_m)*pow(w/550.0,-dust_angstrom);
+    wavelengths.push_back(w); flux.push_back(p->sunlight[i]/p->sunlight[1]);
+    ray.push_back(p->ray_factor*1.24062e-6*pow(w*.001,-4));
+    double b_ext=(p->dust_tau_550/p->dust_scale_m)*pow(w/550.0,-p->dust_angstrom);
     ext.push_back(b_ext);
-    mie.push_back(b_ext*dust_ssa[i]);
-    absorption.push_back(ozone[i]*(300.0*2.687e20/15000.0));
-    ground.push_back(ground_albedo[i]);
+    mie.push_back(b_ext*p->dust_ssa[i]);
+    absorption.push_back(ozone[i]*(p->ozone_du*2.687e20/15000.0));
+    ground.push_back(p->ground_albedo[i]);
  }
- Model m(wavelengths,flux,.004675,6360000,6460000,
-   {{0,1,-1./8000,0,0}},ray,{{0,1,-1./dust_scale_m,0,0}},mie,ext,.72,
+ // Use the same 3-band Rayleigh/Mie extrapolation in the shader (logged below).
+ fprintf(stderr,"%s R=%.1fkm T=%.1fkm H_ray=%.1fkm rayScale=%.4f O3=%.0fDU H_dust=%.1fkm tau550=%.3f g=%.2f\n",
+   p->name, p->bottom_m*0.001, p->top_m*0.001, p->ray_scale_m*0.001, p->ray_factor,
+   p->ozone_du, p->dust_scale_m*0.001, p->dust_tau_550, p->mie_g);
+ Model m(wavelengths,flux,.004675,p->bottom_m,p->top_m,
+   {{0,1,-1./p->ray_scale_m,0,0}},ray,{{0,1,-1./p->dust_scale_m,0,0}},mie,ext,p->mie_g,
    {{25000,0,0,1./15000,-2./3},{0,0,0,-1./15000,8./3}},absorption,ground,120*M_PI/180,1000,3,true,false);
  m.Init(4);
- FILE *out=fopen("N31.bin","wb"); if(!out)return 4;
+ FILE *out=fopen(p->base_out,"wb"); if(!out)return 4;
  auto write=[&](GLenum t,GLuint id,int n){
    glBindTexture(t,id);
    std::vector<unsigned short> data(n*4);
@@ -60,7 +100,7 @@ int main(){
  write(GL_TEXTURE_2D,m.transmittance_texture_,256*64);
  write(GL_TEXTURE_3D,m.scattering_texture_,256*128*32);
  if(fclose(out))return 8;
- out=fopen("N31Sky.bin","wb"); if(!out)return 9;
+ out=fopen(p->sky_out,"wb"); if(!out)return 9;
  write(GL_TEXTURE_2D,m.irradiance_texture_,64*16);
  return fclose(out)!=0;
 }

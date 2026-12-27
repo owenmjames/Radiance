@@ -32,9 +32,10 @@ namespace Radiance
         public Type BodyType;      // xo  -- celestial body manager
         public Type EnvType;       // xz  -- environment root, owns the star object
         public Type ColourType;    // vb  -- the per-planet ambient colour tables
+        public Type ForgeSkyType;  // bab -- owns planetForge_sky (SgtSky)
 
         // --- live instances ---
-        public UnityEngine.Object SunSource, AtmoSource, BodySource, ColourSource;
+        public UnityEngine.Object SunSource, AtmoSource, BodySource, ColourSource, ForgeSkySource;
         public GameObject SunObject;
         public Light StarLight;
 
@@ -53,9 +54,10 @@ namespace Radiance
         public float Altitude => _altitude != null && AtmoSource != null ? _altitude(AtmoSource) : 0f;
         public int ActiveIndex => _activeIndex != null && BodySource != null ? _activeIndex(BodySource) : -1;
         public int ClosestIndex => _closestIndex != null && BodySource != null ? _closestIndex(BodySource) : -1;
-        private AccessTools.FieldRef<object, GameObject> _spaceSky, _groundSky;
+        private AccessTools.FieldRef<object, GameObject> _spaceSky, _groundSky, _forgeSky;
         public GameObject GroundSky => _groundSky != null && AtmoSource != null ? _groundSky(AtmoSource) : null;
         public GameObject SpaceSky => _spaceSky != null && AtmoSource != null ? _spaceSky(AtmoSource) : null;
+        public GameObject ForgeSky => _forgeSky != null && ForgeSkySource != null ? _forgeSky(ForgeSkySource) : null;
         public GameObject Planet => _planet != null && AtmoSource != null ? _planet(AtmoSource) : null;
         public GameObject[] Locations => _locations != null && BodySource != null ? _locations(BodySource) : null;
         public GameObject[] LocalBodies => _localBodies != null && BodySource != null ? _localBodies(BodySource) : null;
@@ -166,6 +168,8 @@ namespace Radiance
                 "ambientGroundColorDay", "ambientGroundColorNight",
                 "ambientEquatorColorDefault");
 
+            ForgeSkyType = ResolveComponent("PlanetForge sky holder", "planetForge_sky");
+
             var flags = BindingFlags.Public | BindingFlags.Instance;
 
             if (SunType != null) _sun01 = Fast<float>(SunType.GetField("sun01", flags));
@@ -194,6 +198,8 @@ namespace Radiance
                 _groundNight = Fast<Color[]>(ColourType.GetField("ambientGroundColorNight", flags));
                 _skyDay = Fast<Color[]>(ColourType.GetField("ambientSkyColorDay", flags));
             }
+            if (ForgeSkyType != null)
+                _forgeSky = Fast<GameObject>(ForgeSkyType.GetField("planetForge_sky", flags));
         }
 
         public bool ResolveInstances()
@@ -204,6 +210,7 @@ namespace Radiance
             AtmoSource = FindLive(AtmoType);
             if (BodyType != null) BodySource = FindLive(BodyType);
             if (ColourType != null) ColourSource = FindLive(ColourType);
+            if (ForgeSkyType != null) ForgeSkySource = FindLive(ForgeSkyType);
 
             if (SunSource == null || AtmoSource == null) return false;
 

@@ -84,25 +84,36 @@ namespace Radiance
         private void PrepareSurface()
         {
             if (_planetLighting==null || _binding.ActiveIndex<0) return;
+            var localProfile = AtmosphereProfile.Find(_binding.ActiveBodyName);
             if (_checkedBody != _binding.ActiveIndex || !_checkedSurface)
             {
                 _checkedBody = _binding.ActiveIndex;
-                _isN31 = _binding.ActiveBodyName == "N31";
+                _isN31 = localProfile != null;
                 _reportedAlpha = false;
                 _reportedSurface = false;
             }
+            // Queue distant atmosphere proxies FIRST so their opaque globes and
+            // scattering run before any local atmosphere composites on top.
+            for (int i = 0; i < AtmosphereProfile.All.Length; i++)
+            {
+                var p = AtmosphereProfile.All[i];
+                if (p == localProfile) continue;
+                var proxyR = _planetLighting.DistantBody(p.Code);
+                if (Drawable(proxyR)) PrepareAir(p, proxyR, 1f, true);
+            }
+            if (localProfile == null) return;
             // The game can retire the full globe long before gravity switches
             // to another body. Keep local terrain and sky at low altitudes.
             var full = _planetLighting.FullScaleSurface;
-            bool localTerrain = _isN31 && _continuousAir.Value && _binding.Altitude<=150000;
-            bool proxy = !_isN31 || (!localTerrain && !Drawable(full));
-            var r = proxy ? _planetLighting.DistantN31 : full;
+            bool localTerrain = _continuousAir.Value && _binding.Altitude<=localProfile.OrbitFadeKm*1000f;
+            bool proxy = !localTerrain && !Drawable(full);
+            var r = proxy ? _planetLighting.DistantBody(localProfile.Code) : full;
             bool visible = Drawable(r);
             if (!visible && !localTerrain) return;
             _checkedSurface=r;
             var m = visible ? r.sharedMaterial : null;
             if (!m || !m.HasProperty(SurfaceAlpha)) {
-                PrepareAir(visible ? 1f : 0f, proxy);
+                PrepareAir(localProfile, r, visible ? 1f : 0f, proxy);
                 return;
             }
             if (_oldSurface == null)
@@ -114,18 +125,19 @@ namespace Radiance
             float raw = _oldSurface.HasFloat(SurfaceAlpha) ? _oldSurface.GetFloat(SurfaceAlpha) : m.GetFloat(SurfaceAlpha);
             bool invalid = !(raw >= 0f && raw <= 1f);
             float opacity = float.IsNaN(raw) ? 1f : Mathf.Clamp01(raw);
-            PrepareAir(opacity, proxy);
-            if (proxy && !_skyQueued) return;
-            bool suppressRim = _skyQueued && m.HasProperty(RimFalloff);
-            bool dryGlobe = _skyQueued && _unifiedFrame && GlobeGlint < 1f && m.HasProperty(GlobeSpecular);
-            bool suppressTwilight = _skyQueued && _unifiedFrame && m.HasProperty(TwilightColor);
+            bool localQueued = PrepareAir(localProfile, r, opacity, proxy);
+            if (proxy && !localQueued) return;
+            float specScale = localProfile == AtmosphereProfile.Telios ? TeliosGlobeGlint : GlobeGlint;
+            bool suppressRim = localQueued && m.HasProperty(RimFalloff);
+            bool dryGlobe = localQueued && _unifiedFrame && specScale < 1f && m.HasProperty(GlobeSpecular);
+            bool suppressTwilight = localQueued && _unifiedFrame && m.HasProperty(TwilightColor);
             if (!invalid && !suppressRim && !dryGlobe && !suppressTwilight) return;
             r.GetPropertyBlock(_drawSurface);
             if (dryGlobe) {
                 // Scale only the direct highlight, leaving albedo and clouds intact.
                 var spec = _oldSurface.HasColor(GlobeSpecular) ? _oldSurface.GetColor(GlobeSpecular)
                     : m.GetColor(GlobeSpecular);
-                _drawSurface.SetColor(GlobeSpecular,new Color(spec.r*GlobeGlint,spec.g*GlobeGlint,spec.b*GlobeGlint,spec.a));
+                _drawSurface.SetColor(GlobeSpecular,new Color(spec.r*specScale,spec.g*specScale,spec.b*specScale,spec.a));
             }
             if (suppressTwilight) _drawSurface.SetColor(TwilightColor, Color.black);
             if (invalid) _drawSurface.SetFloat(SurfaceAlpha, opacity);
@@ -145,12 +157,12 @@ namespace Radiance
                 _reportedSurface = true;
                 Color tw = m.HasProperty(TwilightColor) ? (_oldSurface.HasColor(TwilightColor) ? _oldSurface.GetColor(TwilightColor) : m.GetColor(TwilightColor)) : Color.clear;
                 float rf = m.HasProperty(RimFalloff) ? (_oldSurface.HasFloat(RimFalloff) ? _oldSurface.GetFloat(RimFalloff) : m.GetFloat(RimFalloff)) : -1f;
-                Logger.LogInfo($"N31 surface diag: r={r.name} mat={m.name} shader={m.shader?.name} proxy={proxy} skyQueued={_skyQueued} unified={_unifiedFrame} suppressTwilight={suppressTwilight} oldTwilight={tw} oldRim={rf:F3} alt={_binding.Altitude:F0} m children={r.GetComponentsInChildren<MeshRenderer>(true).Length}");
+                Logger.LogInfo($"{localProfile.DisplayName} surface diag: r={r.name} mat={m.name} shader={m.shader?.name} proxy={proxy} queued={localQueued} unified={_unifiedFrame} suppressTwilight={suppressTwilight} oldTwilight={tw} oldRim={rf:F3} alt={_binding.Altitude:F0} m children={r.GetComponentsInChildren<MeshRenderer>(true).Length}");
             }
             if (invalid && !_reportedAlpha)
             {
                 _reportedAlpha = true;
-                Logger.LogInfo($"N31 HDR surface {r.name} _Alpha={raw:G7} corrected to {opacity} at {_binding.Altitude:F0} m.");
+                Logger.LogInfo($"{localProfile.DisplayName} HDR surface {r.name} _Alpha={raw:G7} corrected to {opacity} at {_binding.Altitude:F0} m.");
             }
         }
 

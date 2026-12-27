@@ -486,6 +486,9 @@ namespace Radiance
                 "Experimental unified radiance path with ContinuousN31. Left Ctrl+Shift+B compares with 0.42.5 for this session.");
             _globeGlint = Config.Bind("Bruneton", "N31GlobeSpecular", 0f,
                 "Fraction of stock specular color on the unified N31 globe. 0 disables the highlight (default: avoids SolidPlanetGamma_III's unclamped back-side Phong glare bleeding onto the night side).");
+            _teliosGlobeGlint = Config.Bind("Bruneton", "TeliosGlobeSpecular", 0f,
+                "Fraction of stock specular color on the Telios globe. 0 disables SolidPlanetGamma_III's unclamped back-side Phong glare on the night side.");
+            BindTeliosConfig();
             _airGain = Config.Bind("Bruneton", "ScatteringGain", 1f,
                 "Scale scattered sunlight only (0 to 8). Atmospheric transmission stays independent of exposure.");
             _bloomOn = Config.Bind("Bloom", "Bloom", true,
@@ -641,6 +644,7 @@ namespace Radiance
                            $"adjust exposure, {_toggleOverlayKey.Value} toggles the overlay, " +
                            $"{_dumpKey.Value} dumps the model.");
             StartCoroutine(BringUp());
+            StartCoroutine(ApplyTeliosFixRoutine());
         }
 
         private IEnumerator BringUp()
