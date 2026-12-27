@@ -6,6 +6,6 @@ Choose **N31 sunset** or **Telios sunset** and drag Position to about 76% to put
 
 The preview uses the lens function from `Shaders/SolarFlare.hlsl` and the surface rows of the two Bruneton transmittance tables. The landscape, wing and transit are procedural test scenes. The browser samples the disk in two dimensions. For direct ship lighting the plugin integrates 48 horizontal strips near the horizon using the local atmospheric profile and altitude.
 
-The desktop prototype is opt-in via `SolarOptics.Enabled`. The camera measures surviving solar pixels after occlusion for glare. A wing covering the camera's view of Noren must leave direct lighting on other objects alone. Check stock sprite restoration, opaque and transparent occlusion, sunset with Noren behind the camera and the HDR alpha tag in game before enabling by default.
+Desktop HDR enables the effect by default. Set `Enabled = false` under `[SolarOptics]` to restore the stock sun. The camera measures surviving solar pixels after occlusion for glare. A wing covering the camera's view of Noren must leave direct lighting on other objects alone. Check stock sprite restoration, opaque and transparent occlusion, sunset with Noren behind the camera and the HDR alpha tag in game before enabling by default.
 
 For the standalone D3D11 optics tests set `RADIANCE_OPTICS_ONLY=1` when running `Shaders/test.exe`. The remaining atmosphere tests have a separate dependency on the older dust packing in `Bruneton/dust.py`. Keep generated test fixtures separate from the game tables.

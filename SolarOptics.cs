@@ -14,7 +14,7 @@ namespace Radiance
         private CommandBuffer _sunDraw;
         private readonly Renderer[] _stockSolar = new Renderer[3];
         private readonly bool[] _solarHidden = new bool[3];
-        private bool _replacingSun, _solarFailed;
+        private bool _replacingSun, _solarFailed, _solarReported;
         private float _solarScan;
         private float _solarRatio;
         private Vector4 _solarScreen, _solarGain;
@@ -22,8 +22,8 @@ namespace Radiance
 
         private void BindSolar()
         {
-            _solarOptics=Config.Bind("SolarOptics","Enabled",false,
-                "Preview physical Noren sphere and lens response in desktop HDR.");
+            _solarOptics=Config.Bind("SolarOptics","Enabled",true,
+                "Render physical Noren sphere and lens response in desktop HDR.");
             _solarGlare=Config.Bind("SolarOptics","Glare",1f,"Veiling glare, 0 to 3.");
             _solarGhosts=Config.Bind("SolarOptics","Reflections",1f,"Internal lens reflections, 0 to 3.");
             _solarRays=Config.Bind("SolarOptics","Rays",1f,"Aperture diffraction, 0 to 3.");
@@ -111,6 +111,10 @@ namespace Radiance
                 _sunDraw.DrawMesh(_photosphere,Matrix4x4.TRS(pos,Quaternion.identity,Vector3.one*(distance*ratio)),_emission,0,0);
                 _far.AddCommandBuffer(SolarEvent,_sunDraw);
                 _solarRatio=ratio;
+                if (!_solarReported) {
+                    Logger.LogInfo($"Noren solar optics active at {_norenStar.EffectiveTempK:F0} K, diameter {2*Mathf.Asin(ratio)*Mathf.Rad2Deg:F3} degrees.");
+                    _solarReported=true;
+                }
                 _replacingSun=true;
                 for(int i=0;i<3;i++) {
                     _solarHidden[i]=_stockSolar[i].forceRenderingOff;
