@@ -27,7 +27,7 @@ namespace Radiance
             var bodies=_binding.Bodies;
             for(int i=0;bodies!=null && i<bodies.Length;i++) {
                 var b=bodies[i];
-                if(!b || b.radius<=0 || b.bodyName==xo.Planet.NOR) continue;
+                if(!b || b.radius<=0 || b.bodyName.ToString()=="NOR") continue;
                 if((name=="here" && i==_binding.ActiveIndex) ||
                     string.Equals(name,b.bodyName.ToString(),StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(name,b.fullBodyName.ToString(),StringComparison.OrdinalIgnoreCase)) return i;

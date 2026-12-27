@@ -582,7 +582,7 @@ namespace Radiance
                     bool flatNight = distant || (suppressN31Twilight
                         && entry.BodyIndex >= 0 && bodies != null
                         && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null
-                        && bodies[entry.BodyIndex].bodyName == xo.Planet.N31);
+                        && bodies[entry.BodyIndex].bodyName.ToString() == "N31");
                     float fraction = flatNight
                         ? Mathf.Max(0f, ambientFraction)
                         : Mathf.Lerp(1f, Mathf.Max(0f, ambientFraction),

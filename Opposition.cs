@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using SpaceGraphicsToolkit.Landscape;
 using UnityEngine;
@@ -130,21 +131,61 @@ namespace Radiance
         private Camera _moonCamera;
         private MoonTarget _moonTarget;
         private SgtSphereLandscape _landscape;
+        private Func<SgtLandscape, Material> _landscapeMaterial;
+        private FieldInfo _batchCountField, _batchBlockField;
+        private bool _landscapeBindingResolved, _landscapeBindingOk;
         private bool _tilePass, _tileQueued;
         private float _findLandscapeAt;
         private bool MoonVisible(Renderer r) => r && r.enabled && r.gameObject.activeInHierarchy &&
             !r.forceRenderingOff && (_moonCamera.cullingMask & (1<<r.gameObject.layer))!=0;
 
+        // Resolve obfuscated SpaceGraphicsToolkit members by type so minor
+        // game updates that shuffle obfuscated names do not break compilation.
+        private bool ResolveLandscapeBinding()
+        {
+            if(_landscapeBindingResolved) return _landscapeBindingOk;
+            _landscapeBindingResolved=true;
+            const BindingFlags pub=BindingFlags.Public|BindingFlags.Instance;
+            PropertyInfo matProp=null;
+            foreach(var p in typeof(SgtLandscape).GetProperties(pub))
+                if(p.PropertyType==typeof(Material) && p.CanRead && p.GetIndexParameters().Length==0)
+                { matProp=matProp==null ? p : null; if(matProp==null) break; }
+            var batchesField=typeof(SgtLandscape).GetField("batches",pub);
+            var batchType=batchesField!=null && batchesField.FieldType.IsGenericType
+                ? batchesField.FieldType.GetGenericArguments()[0] : null;
+            FieldInfo countField=null, blockField=null;
+            if(batchType!=null) {
+                int ints=0, blocks=0;
+                foreach(var f in batchType.GetFields(pub)) {
+                    if(f.FieldType==typeof(int)) { countField=f; ints++; }
+                    else if(f.FieldType==typeof(MaterialPropertyBlock)) { blockField=f; blocks++; }
+                }
+                if(ints!=1) countField=null;
+                if(blocks!=1) blockField=null;
+            }
+            if(matProp==null || countField==null || blockField==null) {
+                Logger.LogWarning($"SgtLandscape binding incomplete (mat={matProp?.Name}, count={countField?.Name}, block={blockField?.Name}); terrain opposition depth replay disabled.");
+                return false;
+            }
+            _landscapeMaterial=(Func<SgtLandscape,Material>)Delegate.CreateDelegate(
+                typeof(Func<SgtLandscape,Material>),matProp.GetGetMethod());
+            _batchCountField=countField;
+            _batchBlockField=blockField;
+            _landscapeBindingOk=true;
+            Logger.LogInfo($"Resolved SgtLandscape members semantically: mat={matProp.Name}, count={countField.Name}, block={blockField.Name}");
+            return true;
+        }
+
         // Reuse PlanetForge's instanced, displaced mesh and per-batch data.
         // Matching its depth against the scene excludes ships and structures.
         private bool TerrainReady(Camera c)
         {
-            if(_binding.Altitude>200000) return false;
+            if(_binding.Altitude>200000 || !ResolveLandscapeBinding()) return false;
             if(!_landscape && Time.unscaledTime>=_findLandscapeAt) {
                 _findLandscapeAt=Time.unscaledTime+1;
                 _landscape=UnityEngine.Object.FindAnyObjectByType<SgtSphereLandscape>();
             }
-            return _landscape && _landscape.isActiveAndEnabled && _landscape.blyp &&
+            return _landscape && _landscape.isActiveAndEnabled && _landscapeMaterial(_landscape) &&
                 (c.cullingMask & (1<<_landscape.gameObject.layer))!=0 &&
                 SgtLandscape.batchMeshes!=null && SgtLandscape.batchMeshes.Length>0 &&
                 SgtLandscape.batchMeshes[0] && _landscape.batches.Count>0;
@@ -158,12 +199,15 @@ namespace Radiance
             if(_moonTarget!=null) _moonTarget.Prepare(c.targetTexture,tiles);
             else EnsureOrbit();
             if(tiles) {
+                var material=_landscapeMaterial(_landscape);
                 cmd.SetRenderTarget(_moonTarget.mask);
                 cmd.ClearRenderTarget(true,false,Color.clear);
-                foreach(var batch in _landscape.batches)
-                    if(batch.biub>0)
-                        cmd.DrawMeshInstancedProcedural(SgtLandscape.batchMeshes[0],0,_landscape.blyp,
-                            0,batch.biub,batch.biuj);
+                foreach(var batch in _landscape.batches) {
+                    int count=(int)_batchCountField.GetValue(batch);
+                    if(count>0)
+                        cmd.DrawMeshInstancedProcedural(SgtLandscape.batchMeshes[0],0,material,
+                            0,count,(MaterialPropertyBlock)_batchBlockField.GetValue(batch));
+                }
                 cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
                 _tileQueued=true;
             }
@@ -186,8 +230,8 @@ namespace Radiance
             if(eye<0) return;
             bool far=desktop ? c==_far : c.name=="Camera Far";
             if(!far && !(desktop ? c==_mid : c.name=="Camera Mid")) return;
-            var id=_binding.Bodies[_binding.ActiveIndex].bodyName;
-            bool local=id==xo.Planet.ASH || id==xo.Planet.TOS;
+            string code=_binding.Bodies[_binding.ActiveIndex].bodyName.ToString();
+            bool local=code=="ASH" || code=="TOS";
             if(!far && !local) return;
             Vector3 sun=_binding.StarDirection.normalized,eyePos=c.transform.position;
             if(sun.sqrMagnitude<.9f) return;
@@ -202,12 +246,12 @@ namespace Radiance
                     GeometryUtility.CalculateFrustumPlanes(c,_orbitPlanes);
                     var full=_planetLighting.FullScaleSurface;
                     bool active=MoonVisible(full);
-                    _ashirLight.Apply(this,active && id==xo.Planet.ASH ? full : _planetLighting.AshirDisk,eyePos,sun,_surgeStrength);
-                    _teliosLight.Apply(this,active && id==xo.Planet.TOS ? full : _planetLighting.TeliosDisk,eyePos,sun,_surgeStrength);
+                    _ashirLight.Apply(this,active && code=="ASH" ? full : _planetLighting.AshirDisk,eyePos,sun,_surgeStrength);
+                    _teliosLight.Apply(this,active && code=="TOS" ? full : _planetLighting.TeliosDisk,eyePos,sun,_surgeStrength);
                 }
                 if(_tilePass && !_tileQueued && _binding.Planet) {
                     float radius=_binding.Bodies[_binding.ActiveIndex].radius;
-                    QueueMoon((eyePos-_binding.Planet.transform.position)/radius,1/radius,sun,id==xo.Planet.ASH,true,true);
+                    QueueMoon((eyePos-_binding.Planet.transform.position)/radius,1/radius,sun,code=="ASH",true,true);
                 }
                 if(_moonCommands.sizeInBytes>0) c.AddCommandBuffer(CameraEvent.BeforeForwardAlpha,_moonCommands);
             }

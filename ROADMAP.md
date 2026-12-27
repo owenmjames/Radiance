@@ -117,6 +117,15 @@ Replace or supplement the stock LDR skybox with a sharper, higher-dynamic-range 
 
 **Done when** stars and galactic dust lanes remain crisp without banding or aliasing across desktop and VR, scale cleanly with shared scene exposure, and redden naturally behind planetary atmospheres without dominating the night sky.
 
+## Update resilience & repackaging
+
+Keep Radiance decoupled from obfuscated game symbols so minor *Flight of Nova* patches only require a rebuild and smoke test.
+
+- [x] Replace all direct `xo.Planet.*` references (`Opposition.cs`, `PlanetLighting.cs`, `SurveyCamera.cs`) with `bodyName.ToString()` string comparisons.
+- [x] Resolve obfuscated `SgtLandscape` members (`Material` property, batch `int` count, batch `MaterialPropertyBlock`) semantically by type in `Opposition.cs` instead of hardcoding `blyp` / `biub` / `biuj`, with graceful fallback logging if ambiguous or missing.
+- [ ] Keep future milestones (body-to-body planetshine, ship shadows, sun flare, Telios profiles, outpost lights, starfield) free of hardcoded obfuscated class/field names—resolve via serialized field names, types, or shader properties.
+- [ ] Add a brief repackaging checklist (rebuild against updated managed DLLs, check camera stack & shader assumptions, run `live.py` smoke tests across N31/Ashir/Telios) when preparing the first post-patch release.
+
 ## Verification for each milestone
 
 Use the [live testing controls](LIVE.md) for matched camera angles and fixed-exposure comparisons. Repeat with automatic exposure, compare frame times against the starting build, and restore normal camera and exposure controls afterward. Prefer camera-only surveys for visual checks. Use an actual flight when testing terrain streaming or body transitions.
