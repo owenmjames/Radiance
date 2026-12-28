@@ -1,0 +1,39 @@
+"""Generate an offline visual study using the local Flight of Nova map files."""
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]) if len(sys.argv)>1 else Path.home()/'.local/share/Steam/steamapps/common/FlightOfNova/FlightOfNova_Data/StreamingAssets'
+out = Path(sys.argv[2]) if len(sys.argv)>2 else Path('outposts.html')
+
+def read(path):
+    # Read the embedded JSON string without deserializing the binary wrapper.
+    raw = path.read_bytes()
+    return json.JSONDecoder().raw_decode(raw[raw.index(b'{'):].decode('utf8','replace'))[0]
+
+career = {(v['planet'],v['outpostIndex']):v['polarCoords'] for v in
+          read(root/'OutpostCoordsLocationsDat_0.pso')['outpostCoords']}
+worlds = []
+for name,body,file,radius,start in [('N31',0,330,6300,'BRUME LARSEN'),('Telios',4,346,2703.1,'KAPELOOS'),('Ashir',5,399,1800,'DORF ALPHA')]:
+    maps = []
+    seen = set()
+    for m in read(root/f'MapSurfaceData_{file}')['mapSurfaceDataStruct']:
+        if not m['mapName'] or m['mapType'] or m['thisMapDoNotHaveOutposts'] or m['mapPlanet']!=body:
+            continue
+        sites = []
+        for idx,pos,kind in zip(m['outposts'],m['outpostsMapLocalPosXZ'],m['outpostType'],strict=True):
+            if idx<0 or idx in seen or (pos['x']==pos['y']==0 and not kind):
+                continue
+            seen.add(idx)
+            c=career.get((body,idx))
+            if not c or abs(c['x']/1000-radius)>50:
+                c=None
+            sites.append([idx,-pos['x']/1000,-pos['y']/1000,kind,c])
+        if sites:
+            maps.append(dict(name=m['mapName'],center=m['mapPolarCoords'],sites=sites))
+    maps.sort(key=lambda a:a['name']!=start)
+    assert maps and maps[0]['name']==start
+    print(name,len(maps),len(seen))
+    worlds.append(dict(name=name,r=radius,maps=maps))
+template=Path(__file__).with_name('preview.html.in').read_text()
+out.write_text(template.replace('/*DATA*/',json.dumps(worlds,allow_nan=False).replace('<',r'\u003c')))
