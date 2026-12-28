@@ -1,6 +1,14 @@
 # Radiance for Flight of Nova
 
-Radiance is a physically grounded lighting, atmosphere, and HDR rendering mod for *Flight of Nova*. It replaces stock atmosphere domes, sun sprites, and flat ambient fallbacks with precomputed multi-scattering atmospheres, a main-sequence M3.2V stellar model for Noren, occlusion-aware solar optics, mutual planetshine, opposition surge, and location-accurate night outpost lights — built for **desktop HDR** (with VR parity checks still planned).
+Radiance is a physically grounded lighting, atmosphere, and HDR rendering mod for *Flight of Nova*. It replaces stock atmosphere domes, sun sprites, and flat ambient fallbacks with precomputed multi-scattering atmospheres, a main-sequence M3.2V stellar model for Noren, occlusion-aware solar optics, mutual planetshine, opposition surge, and location-accurate night outpost lights.
+
+
+
+https://github.com/user-attachments/assets/b3fdb4ec-9f24-45d6-804c-098580ae7a3a
+
+
+https://github.com/user-attachments/assets/9d4df0a6-0c66-4b5e-992b-397fc702e028
+
 
 [![Swirling clouds and warm desert terrain beneath the thin limb of N31 from 250 km orbit](docs/images/n31-orbit.jpg)](docs/images/n31-orbit.jpg)
 
@@ -53,8 +61,7 @@ Requires **BepInEx 5.x (x64, net472)** and **Direct3D 11** (*Flight of Nova* Bui
      TeliosSky.bin
      Bruneton-LICENSE.txt
    ```
-2. **Remove or disable standalone `TeliosAtmoFix.dll`** (plus `DynamicSky.dll` / `BlackSky.dll` if installed) — Telios rebalancing and the `MEREEK` `150 km` station fix are already built into Radiance.
-3. Launch the game. Settings are written automatically to `BepInEx/config/owen.floo.radiance.cfg`.
+2. Launch the game. Settings are written automatically to `BepInEx/config/owen.floo.radiance.cfg`.
 
 To uninstall, delete `BepInEx/plugins/Radiance.dll` and `BepInEx/plugins/RadianceBloom/`.
 
