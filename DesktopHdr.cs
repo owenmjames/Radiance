@@ -200,6 +200,19 @@ namespace Radiance
             if (_mid) { if (_mid.targetTexture==_world) _mid.targetTexture=null; _mid.allowHDR=_midHdr; }
             if (_far) { if (_far.targetTexture==_world) _far.targetTexture=null; _far.allowHDR=_farHdr; }
         }
+        // Tear down ONLY desktop HDR resources (slot 0) without disturbing active VR eye targets.
+        private void DetachDesktopResources()
+        {
+            DetachStack();
+            if (_vrActiveEye < 0)
+            {
+                ReleaseAirSlot(0);
+                ReleaseSolarSlot(0);
+            }
+            _transfer?.Release();
+            _transfer = null;
+            if (_world && _vrActiveEye < 0) { Destroy(_world); _world = null; }
+        }
         private void StopDesktop()
         {
             StopVrHdr();
@@ -223,12 +236,12 @@ namespace Radiance
         {
             if (!_enableHDR.Value || _hdrBypass || _hdrFault || !_gradeLive || !DesktopOnly() ||
                 _bloom==null || (!_bloom.Available && !_bloom.Resolve()))
-            { StopDesktop(); return; }
+            { DetachDesktopResources(); return; }
             try
             {
                 if (!ValidStack())
                 {
-                    StopDesktop();
+                    DetachDesktopResources();
                     if (Time.unscaledTime<_nextScan) return;
                     _nextScan=Time.unscaledTime+1;
                     _far=_mid=_near=null;

@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.52.4")]
+    [BepInPlugin(Guid, "Radiance", "0.52.5")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -648,6 +648,7 @@ namespace Radiance
                     _headsetCamera = (Func<Camera>)Delegate.CreateDelegate(typeof(Func<Camera>), getter);
             }
             SetUpPatches();
+            InstallEyeBridge();
 
             for (int attempt = 0; attempt < 600; attempt++)
             {
@@ -812,6 +813,8 @@ namespace Radiance
             }
             if (_desktop != null && _desktop.IsScene(__instance))
             {
+                if (_desktop._vrActiveEye == 0 && !_desktop._vrDiagDone)
+                    _desktop.Logger.LogInfo($"VR DIAG GraderPrefix IsScene=True src={__0?.name}({__0?.width}x{__0?.height}/{__0?.format}) dst={__1?.name}({__1?.width}x{__1?.height}/{__1?.format}) solar={(_desktop.SolarFrame()!=null)}");
                 _desktop.Sample(__0,"grader input");
                 // Adapt uniformly across any sunlit world (including airless Ashir),
                 // fading smoothly to neutral D65 across twilight/night so stars and
@@ -820,6 +823,7 @@ namespace Radiance
                 _bloom.WhiteBalance(_desktop._norenStar.WhiteBalanceGain(wbWeight));
                 __state=_bloom.PrepareScene(ref __0,__1,_bloomWanted ? _bloomIntensity : 0f,
                     _threshold,_knee,_bloomDownsample,_bloomBlur,_desktop.SolarFrame());
+                _desktop.ReportEyeGrade(__state.original ?? __0, __state.original != null);
                 if (__state.original != null) _desktop._hdrSubmittedFrame = Time.frameCount;
                 _desktop.Sample(__0,"shoulder output");
                 return;
@@ -1291,8 +1295,8 @@ namespace Radiance
             }
         }
 
-        private void OnEnable() { Camera.onPreCull+=VrPreCull; Camera.onPreCull+=PreparePoints; Camera.onPreRender+=SchedulePointRestore; Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; Camera.onPostRender+=DrawOutposts; Camera.onPostRender+=VrPostRender; }
-        private void OnDisable() { Camera.onPreCull-=VrPreCull; Camera.onPreCull-=PreparePoints; Camera.onPreRender-=SchedulePointRestore; StopPoints(); EndDiskProbe(); Camera.onPostRender-=DrawOutposts; Camera.onPostRender-=VrPostRender; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
+        private void OnEnable() { Camera.onPreCull+=PreparePoints; Camera.onPreRender+=SchedulePointRestore; Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; Camera.onPostRender+=DrawOutposts; }
+        private void OnDisable() { Camera.onPreCull-=PreparePoints; Camera.onPreRender-=SchedulePointRestore; StopPoints(); EndDiskProbe(); Camera.onPostRender-=DrawOutposts; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
         private void RestoreStarLight(Camera c) { _norenStar.RestoreLightPostRender(c); }
 
         private void LateUpdate()

@@ -1,5 +1,8 @@
 using System;
 using System.Reflection;
+using System.Reflection.Emit;
+using System.Collections.Generic;
+using HarmonyLib;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -28,7 +31,14 @@ namespace Radiance
         private Behaviour _vrNearGrade;
         private RenderTexture _vrEyeTarget, _vrSavedFarTarget, _vrSavedMidTarget;
         private bool _vrSavedFarHdr, _vrSavedMidHdr, _vrSavedNearHdr, _vrNearAttached;
-        private bool _vrSkyLogged;
+        private bool _vrSkyLogged, _vrDiagDone;
+        private int _gradedEyes;
+        private void ReportEyeGrade(RenderTexture source, bool submitted)
+        {
+            if (_vrActiveEye < 0 || (_gradedEyes & (1 << _vrActiveEye)) != 0) return;
+            _gradedEyes |= 1 << _vrActiveEye;
+            Logger.LogInfo($"VR grade eye={_vrActiveEye} HDR={submitted} source={source?.format} WB={_norenStar.EffectiveAdaptation:F2} EV={_bias:F2}");
+        }
 
         private RadiancePlugin _vrSavedDesktop;
         private Camera _vrSavedFar, _vrSavedMid, _vrSavedNear;
@@ -105,7 +115,58 @@ namespace Radiance
             return true;
         }
 
-        private void VrPreCull(Camera c)
+        // CockpitVR sets the asymmetric frustum and target immediately before
+        // Render(). Scope changes to that call, including OnRenderImage, which
+        // Unity runs AFTER onPostRender. Never intercept ordinary desktop draws.
+        private void InstallEyeBridge()
+        {
+            if (_vrPlugin == null || _harmony == null) return;
+            try
+            {
+                var render = AccessTools.Method(_vrPlugin.GetType(), "RenderCamera");
+                if (render == null) throw new MissingMethodException("CockpitVR.RenderCamera");
+                _harmony.Patch(render, transpiler: new HarmonyMethod(typeof(RadiancePlugin), nameof(WrapEyeDraw)));
+                Logger.LogInfo("Radiance stereo render bridge installed.");
+            }
+            catch (Exception e) { Logger.LogWarning("Cockpit VR using stock targets: " + e.Message); }
+        }
+
+        private static IEnumerable<CodeInstruction> WrapEyeDraw(IEnumerable<CodeInstruction> instructions)
+        {
+            var draw = AccessTools.Method(typeof(Camera), nameof(Camera.Render), Type.EmptyTypes);
+            int count = 0;
+            foreach (var op in instructions)
+            {
+                if (op.Calls(draw))
+                {
+                    op.opcode = OpCodes.Call;
+                    op.operand = AccessTools.Method(typeof(RadiancePlugin), nameof(RenderEyeLayer));
+                    count++;
+                }
+                yield return op;
+            }
+            if (count != 1) throw new InvalidOperationException("Unexpected CockpitVR render loop");
+        }
+
+        private static void RenderEyeLayer(Camera camera)
+        {
+            var plugin = _instance;
+            if (!plugin || !plugin.isActiveAndEnabled) { camera.Render(); return; }
+            bool completed = false;
+            try
+            {
+                plugin.BeginEyeLayer(camera);
+                camera.Render();
+                completed = true;
+                plugin.EndEyeLayer(camera);
+            }
+            finally
+            {
+                if (!completed || camera == plugin._vrNear) plugin.VrCleanupEye();
+            }
+        }
+
+        private void BeginEyeLayer(Camera c)
         {
             if (!c || !_armed || !_enabled.Value || _vrHdrFault || _vrEnableHdr == null || !_vrEnableHdr.Value || !_gradeLive)
                 return;
@@ -115,7 +176,7 @@ namespace Radiance
 
             if (c.name == "Camera Far")
             {
-                if (!c.targetTexture || c.orthographic) return;
+                if (!c.targetTexture || c.orthographic || c.cullingMask == 32) return; // loading UI
                 if (_vrActiveEye >= 0) VrCleanupEye();
                 if (_bloom == null || (!_bloom.Available && !_bloom.Resolve())) return;
                 if (!ResolveVrRig(c)) return;
@@ -159,8 +220,10 @@ namespace Radiance
                     if (!_vrSkyLogged)
                     {
                         _vrSkyLogged = true;
-                        Logger.LogInfo($"VR HDR active (eye={eye}, {w}x{h}, solar={_solarStatus}, sky={_skyQueued}).");
+                        Logger.LogInfo($"VR HDR active (eye={eye}, {w}x{h}, solar={_solarStatus}, sky={_skyQueued}, far={c.clearFlags}/{c.nearClipPlane:G3}..{c.farClipPlane:G3}, mid={_vrMid.clearFlags}, near={_vrNear.clearFlags}).");
                     }
+                    if (!_vrDiagDone && eye == 0)
+                        Logger.LogInfo($"VR DIAG Begin Far: tt={c.targetTexture?.name} depth={c.depth} mask={c.cullingMask} sky={_skyQueued} unified={_unifiedFrame} local={_localAir?.Profile.Code}");
                 }
                 catch (Exception e)
                 {
@@ -172,6 +235,11 @@ namespace Radiance
             }
 
             if (_vrActiveEye < 0) return;
+            if (eye != _vrActiveEye || c.targetTexture != _vrEyeTarget || _armedFrame != Time.frameCount)
+            {
+                VrCleanupEye();
+                return;
+            }
             if (c == _vrMid)
             {
                 _vrSavedMidTarget = c.targetTexture;
@@ -179,6 +247,8 @@ namespace Radiance
                 c.allowHDR = true;
                 c.targetTexture = _vrWorld[_vrActiveEye];
                 if (_skyQueued) HideLegacySky(c);
+                if (!_vrDiagDone && _vrActiveEye == 0)
+                    Logger.LogInfo($"VR DIAG Begin Mid: tt={c.targetTexture?.name} depth={c.depth} mask={c.cullingMask} sky={_skyQueued}");
                 return;
             }
             if (c == _vrNear)
@@ -190,10 +260,12 @@ namespace Radiance
                     c.AddCommandBuffer(TransferEvent, _vrTransfer[_vrActiveEye]);
                     _vrNearAttached = true;
                 }
+                if (!_vrDiagDone && _vrActiveEye == 0)
+                    Logger.LogInfo($"VR DIAG Begin Near: tt={c.targetTexture?.name} depth={c.depth} mask={c.cullingMask} attached={_vrNearAttached} solar={_solarScreen}");
             }
         }
 
-        private void VrPostRender(Camera c)
+        private void EndEyeLayer(Camera c)
         {
             if (_vrActiveEye < 0 || !c) return;
             if (c == _far)
@@ -214,7 +286,11 @@ namespace Radiance
             }
             if (c == _vrNear)
             {
-                VrCleanupEye();
+                if (!_vrDiagDone && _vrActiveEye == 0)
+                {
+                    _vrDiagDone = true;
+                    Logger.LogInfo($"VR DIAG Render Near complete (slot={_targetSlot}, sky={_skyQueued}).");
+                }
             }
         }
 
@@ -274,6 +350,8 @@ namespace Radiance
             _vrRigParentFar = _vrMid = _vrNear = null;
             _vrNearGrade = null;
             _vrSkyLogged = false;
+            _vrDiagDone = false;
+            _gradedEyes = 0;
         }
     }
 }
