@@ -159,10 +159,10 @@ Keep N31 working and make Telios the second planet using the shared atmosphere r
 
 Add subtle, location-accurate artificial lighting on the dark side of inhabited worlds using the game's actual outpost coordinates instead of invented city sprawl.
 
-- [ ] Extract exact outpost coordinates for every celestial body from the game's data (`CareerOutpostsCoordsData` / `OutpostBuildingsData` and `LocalCoords_for_ALL_outposts`, avoiding broken serialized `CelestialBodyProperties` typetree assumptions).
-- [ ] Generate a lightweight per-body night-lights overlay texture (or shader-driven emissive layer) from those real base coordinates, scaled appropriately to outpost size/role so individual pads, landing corridors, and settlements read as restrained pinpoints rather than Earth-scale megalopolises.
-- [ ] Wire the overlay across all worlds (N31, Ashir, Telios, and any other populated bodies in the system). Note `SolidPlanetGamma` / `SolidPlanetGamma_III` already expose an unused `_ColorCities` property (`(0.948, 0.952, 0.648, 1)` on most materials), which should be evaluated before building a separate overlay pass.
-- [ ] Attenuate lights cleanly by solar elevation (fade in past twilight), atmospheric view-path transmittance on worlds with air (preserving N31's night-side ambient continuity from Milestone 0.49.4 / `Bloom.hlsl`), and shared scene exposure without double-counting or blooming into giant blobs.
+- [x] Cross-reference surface maps with the local career coordinate file at build time. Build 150.0.75 yields 31 N31, 25 Ashir and 24 Telios sites. The [offline preview](tools/outposts/README.md) covers these worlds.
+- [x] Add one steady orange-red point per site at 1× by default. A depth-tested Far pass keeps the points small on distant globes without changing stock city masks. Fade by solar elevation, viewing angle and estimated atmospheric transmission. Hand off to stock lamps between 15 and 3 km slant range.
+- [ ] Verify positions against loaded bases, especially globe rotation and the terrain handoff. Check moon visibility from N31, foreground occlusion, twilight, and the artistic long-distance intensity floor. See [live controls](LIVE.md).
+- [ ] Verify mission-dependent availability before expanding to other worlds. Desktop only pending stereo testing.
 
 **Done when** real in-game bases glow faintly on the night sides of N31, Ashir, Telios, and other populated bodies at matching coordinates from orbit down to approach, fade naturally at dawn, and never clip or wash out the starfield or horizon airglow.
 

@@ -1,0 +1,54 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Ashir from N31 • Radiance</title>
+<style>
+body{background:#090d12;color:#eee;font:15px system-ui;margin:3vw auto;width:min(94%,1320px)}
+header,nav,label{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header{justify-content:space-between}
+a,small,output{color:#ffa775}small{font:13px monospace;letter-spacing:.14em}h1{font-weight:500;margin:5px 0}
+canvas{width:100%;display:block;border-radius:8px;margin:18px 0}button{background:#19222d;color:white;border:1px solid #455464;padding:10px 16px;border-radius:6px;cursor:pointer}
+input{accent-color:#ff8754}p{color:#a8b9cb;line-height:1.6}
+</style>
+<header><div><small>RADIANCE / 08 &nbsp; NIGHT LIGHTS</small><h1>Ashir from N31</h1></div><a href="PREVIEW_FILE">Explore all three worlds →</a></header>
+<canvas id="sky" width="1320" height="600"></canvas>
+<nav><button id="toggle"></button><button id="zoom"></button>
+<label>Facing longitude <input id="lon" type=range min=-180 max=180 value=0><output id="angle"></output></label>
+<label>Intensity <input id="gain" type=range min=0 max=3 step=.05 value=1><output id="amount"></output></label></nav>
+<p id="info"></p>
+<p>F toggles lights · Z changes magnification. This study uses your screenshot with a simulated overlay. Longitude rotates the outpost map alone. Orientation and brightness are illustrative.</p>
+<script>
+const ash=/*ASH*/, $=id=>document.getElementById(id),c=$('sky').getContext('2d'),img=new Image();
+let lit=true,close=true;
+const {sin,cos,atan2,hypot,sqrt,PI}=Math,d=PI/180;
+function draw(){
+ if(!img.naturalWidth)return;
+ c.canvas.height=close?600:743;
+ let scale=close?3.3:1320/2560;
+ c.setTransform(scale,0,0,scale,close?660-1114*scale:0,close?300-412*scale:0);
+ c.drawImage(img,0,0);
+ let count=0;
+ c.globalCompositeOperation='lighter';
+ for(const m of ash.maps)for(const p of m.sites){
+   let b=m.center.z*d,r=ash.r*cos(b)-p[2]*sin(b);
+   let lat=p[4]?p[4].z*d:atan2(ash.r*sin(b)+p[2]*cos(b),hypot(r,p[1]));
+   let a=(m.center.y-$('lon').value)*d+atan2(p[1],r);
+   if(p[4])a=(p[4].y-$('lon').value)*d;
+   let x=cos(lat)*sin(a),y=-sin(lat),z=cos(lat)*cos(a);
+   let night=Math.min(1,(.72*z-.694*y)*7);
+   if(z<=.08||night<=0)continue;
+   count++;
+   if(!lit)continue;
+   let u=1114+71*x,v=412+72*y;
+   let g=c.createRadialGradient(u,v,0,u,v,2.15);
+   for(let [t,k] of [[0,1],[.23,.65],[.48,.12],[1,0]])
+     g.addColorStop(t,'rgba(255,83,21,'+Math.min(1,k*.58*night*sqrt(z)*$('gain').value)+')');
+   c.fillStyle=g;c.fillRect(u-3,v-3,6,6)
+ }
+ c.globalCompositeOperation='source-over';
+ $('info').textContent=count+' candidate sites on the visible night side';
+ $('angle').value=$('lon').value+'°';$('amount').value=(+$('gain').value).toFixed(2)+'×';
+ $('toggle').textContent=lit?'Lights on':'Lights off';$('zoom').textContent=close?'Full frame':'Inspect crescent'
+}
+$('toggle').onclick=()=>{lit=!lit;draw()};$('zoom').onclick=()=>{close=!close;draw()};
+$('lon').oninput=$('gain').oninput=draw;
+onkeydown=e=>{if(!e.repeat&&!e.ctrlKey&&!e.metaKey){if(e.key==='f')$('toggle').click();if(e.key==='z')$('zoom').click()}};
+img.onload=draw;img.src='reference.png'
+</script></html>

@@ -81,7 +81,7 @@ namespace Radiance
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
             _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all"; _nextPlanetApply=0;
-            _norenStar.ResetLive(); _liveSkyExp=null;
+            _testRangeGm=0; _stablePoints=true; _liveOutposts=null; _norenStar.ResetLive(); _liveSkyExp=null;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
             if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
@@ -136,6 +136,16 @@ namespace Radiance
                 string arg=a.Length>3 ? a[3] : "";
                 switch(a[2]) {
                     case "capture": StartCoroutine(LiveCapture()); return;
+                    case "pointview":
+                        _testRangeGm=arg=="off"?0:Number(arg,5,1000);
+                        Reply("OK rangeGm="+_testRangeGm); return;
+                    case "points": {
+                        if(arg!="") _stablePoints=Number(arg,0,1)>0;
+                        string state=$"OK points={_stablePoints} failed={_pointsFailed}";
+                        foreach(var b in (_testRangeGm>0?_testPoints:_points))if(b!=null && b.pixels>0)state+=FormattableString.Invariant($" {b.code}={b.pixels:F3}px,{b.phase:F2}deg,{b.starGm:F2}Gm,{b.flux:G5},{b.x:F2},{b.y:F2}");
+                        Reply(state); return;
+                    }
+                    case "disks": StartCoroutine(LiveCapture(arg.ToUpperInvariant())); return;
                     case "perf": StartCoroutine(LivePerf((int)Number(arg,10,600))); return;
                     case "hold":
                         _liveHold=Number(arg,0,1)>0;
@@ -240,6 +250,11 @@ namespace Radiance
                             $"OK gain={_exposure.Gain:G5} scale={_renderScale:G5} mscale={_measuredScale:G5} used={_exposure.UsingMeasured} atMin={_exposure.GainAtMin} atMax={_exposure.GainAtMax} dom={_exposure.Dominant} hist={_histLight:G5} mLum={_measuredLuminance:G5} mMax={_measuredMax:G5} p99={_measuredP99:G5} clip={_measuredClipped:F3} over={_measuredOverOne:F3} dark={_darkFraction:F3} pred={_exposure.PredictedLuminance:G5} valid={_lastMeterValid}/{_lastMeterTotal} nan={_lastMeterNaN} src={_sourceW}x{_sourceH}/{_sourceFormat} skipSec={_skippedSecondaryMeters} sec={_lastSecondaryCamName}({_lastSecondaryCamW}x{_lastSecondaryCamH}) starLight={sl} origStar={os} filtered={(_filteredStar!=null)} tint={ts} cams={string.Join(";", cams)}"));
                         return;
                     }
+                    case "outposts":
+                        if(arg=="reset") _liveOutposts=null;
+                        else if(arg!="") _liveOutposts=Number(arg,0,3);
+                        Reply($"OK gain={OutpostGain} sites={_sites.Count} submitted={_submittedLights}");
+                        return;
                     case "star":
                         Reply("OK "+_norenStar.Summary(_binding));
                         return;
@@ -316,10 +331,20 @@ namespace Radiance
         }
         private string LiveStatus() => FormattableString.Invariant(
             $"frame={Time.frameCount} armed={_armed} body={_binding?.ActiveBodyName} altitude_m={_binding?.Altitude:F0} air={_airFrame>=Time.frameCount-1} unified={_unifiedFrame && !_stockOverride} view={_airView} scale={_renderScale:G6} held={_liveHold || _holdGain || _airView!=0} manualHold={_holdGain} liveHold={_liveHold} ev={_liveEV} scatter={AirScale} gaincap={SceneCeiling:G4} skystrength={_skyStrength} daymeter={_dayMeter} daylight={_captureDaylight:F3} skyprobe={_skyProbeFrame>=Time.frameCount-1} skyfill={(_liveSkyFill?1:0)} shine={(_liveShine?1:0)} shineActive={ShineEnabled} regolith={_regolith} twopass={(_twoPassMoon?1:0)} surge={_surgeStrength} ash={_ashirLight.phase:F3}/{_ashirLight.radius:F3}/{_ashirLight.gain:F4} tos={_teliosLight.phase:F3}/{_teliosLight.radius:F3}/{_teliosLight.gain:F4} glint={GlobeGlint} tosglint={TeliosGlobeGlint} proxy={_proxyAir} custom={_liveProgram!=null} camera_km={_liveHeight} posed={_poseFrame>=Time.frameCount-1} survey=1 paused={_paused} clean={_clean} size={Screen.width}x{Screen.height}");
-        private IEnumerator LiveCapture()
+        private IEnumerator LiveCapture(string omit=null)
         {
             yield return null;
-            yield return new WaitForEndOfFrame();
+            if(omit!=null) {
+                _diskReport=null; _omitDisk=omit; _diskFrame=-1;
+                Camera.onPreCull+=ProbeDisks;
+                Camera.onPostRender+=RestoreDisk;
+            }
+            try { yield return new WaitForEndOfFrame(); }
+            finally { if(omit!=null) EndDiskProbe(); }
+            if(omit!=null && (_diskFrame!=Time.frameCount || _diskReport==null)) {
+                Reply("ERROR Missing Far camera or requested remote disk");
+                yield break;
+            }
             Texture2D image=null;
             var saved=RenderTexture.active;
             try {
@@ -329,7 +354,7 @@ namespace Radiance
                 image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 image.ReadPixels(new Rect(0,0,image.width,image.height),0,0,false);
                 File.WriteAllBytes(Path.Combine(_liveDir,_pending+".png"),image.EncodeToPNG());
-                Reply("OK "+LiveStatus());
+                Reply("OK "+LiveStatus()+(omit==null?"":_diskReport));
             } catch(Exception e) { Reply("ERROR "+e.Message); }
             finally { RenderTexture.active=saved; if(image) Destroy(image); }
         }

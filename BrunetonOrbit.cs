@@ -507,6 +507,7 @@ namespace Radiance
             {
                 var s = _queuedAir[i];
                 if (!s.Queued) continue;
+                if(s.ProxyAir && s.Owner && _pointHidden.Contains(s.Owner)) { RestoreAirState(s); continue; }
                 try
                 {
                     if (s.EarlyFarAir)

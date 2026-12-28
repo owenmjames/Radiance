@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radiance · Outpost lights</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090e14;color:#e6edf2;font:14px system-ui}main{max-width:1400px;margin:auto;padding:22px 3vw}
+header,nav,.bar,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.bar,footer{justify-content:space-between}header{margin-bottom:18px}
+small,output,#info{font:12px ui-monospace,monospace;letter-spacing:.06em;color:#a9bcca}small,output{color:#ffac78}h1{font-size:24px;letter-spacing:-.5px;font-weight:520;margin:5px 0}
+button,select{background:#121c27;color:#bac9d6;border:1px solid #293644;border-radius:6px;padding:9px 15px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#bf8766}button[aria-pressed=true]{background:#34211c;color:#ffc59e;border-color:#905438}
+figure{margin:12px 0 16px;position:relative;border:1px solid #253242;border-radius:8px;overflow:hidden}canvas{display:block;width:100%;cursor:crosshair}#info{position:absolute;bottom:10px;left:12px;background:#070b11bf;padding:6px 9px;border-radius:4px;pointer-events:none}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;padding:18px 0}output{float:right}input{display:block;width:100%;accent-color:#ff9864;margin:14px 0 0}footer{border-top:1px solid #27303c;color:#94a4b5;font-size:12px;padding-top:14px;line-height:1.6}#note{color:#c0d3de}
+@media(max-width:700px){.controls{grid-template-columns:1fr;gap:16px}button,select{padding:7px}#info{font-size:10px}main{padding:12px}}
+</style>
+<main><header><div><small>RADIANCE &nbsp; / &nbsp; 08 &nbsp; + &nbsp; OFFLINE STUDY</small><h1>Outpost lights</h1></div>
+<nav id="worlds"></nav><nav><select aria-label="Surface map" id="region"></select><select aria-label="Target outpost" id="site"></select></nav></header>
+<figure><canvas width="1400" height="660" id="scene"></canvas><span id="info"></span></figure>
+<div class="bar"><nav id="presets"><button data-h="3">Approach</button><button data-h="30">Ascent</button><button data-h="100">Low orbit</button><button data-h="200">200 km</button><button data-h="800">High orbit</button></nav>
+<nav><button id="pins">Labels</button><button id="light">Lights on</button><button id="reset">Reset</button></nav></div>
+<div class="controls">
+<label>Altitude <output id="km"></output><input id="alt" type="range" min="0" max="1000" value="667"></label>
+<label>Solar elevation <output id="deg"></output><input id="sun" type="range" min="-32" max="10" step=".5" value="-18"></label>
+<label>Light intensity <output id="gain"></output><input id="power" type="range" min="0" max="3" step=".05" value="1"></label>
+</div>
+<footer><span id="note">F toggles lights · L toggles labels · Select a point to centre it</span>
+<span>Game map positions · Simulated terrain and optics · No live connection</span></footer></main>
+<script>
+const worlds=/*DATA*/, $=id=>document.getElementById(id), canvas=$('scene'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height,F=720;
+let w=0,h=100,on=true,labels=false,targets=[],background,key,frame;
+const {sin,cos,sqrt,exp,log,hypot,max,min,abs,PI}=Math, rad=PI/180;
+function smooth(x){x=max(0,min(1,x));return x*x*(3-2*x)}
+let seed=72813;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const grid=Float32Array.from({length:65536},rand);
+function noise(x,y){
+ let a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b,i=(b&255)*256,j=((b+1)&255)*256;
+ u*=u*(3-2*u);v*=v*(3-2*v);let k=(a+1)&255;a&=255;
+ return (grid[i+a]*(1-u)+grid[i+k]*u)*(1-v)+(grid[j+a]*(1-u)+grid[j+k]*u)*v
+}
+function rock(x,y){
+ let s=0,t=.53;
+ for(let i=0;i<7;i++){
+  s+=t*abs(noise(x,y)-.52);t*=.59;
+  let a=x*1.68+y*1.23;y=y*1.68-x*1.23;x=a
+ }return s
+}
+function terrain(R,tilt,solar,index){
+ const im=ctx.createImageData(W,H),d=im.data,air=[1,.52,0][w],base=[[15,28,39],[35,27,23],[25,25,30]][w];
+ let day=smooth((solar+10)/18),tw=exp(-((solar+5)**2)/48),c=cos(tilt),s=sin(tilt),r=R+h;
+ seed=345+w;
+ for(let y=0;y<H;y++){
+  let v=(y-H/2)/F,down=s+v*c,z=c-v*s;
+  for(let x=0;x<W;x++){
+   let u=(x-W/2)/F,l=1+u*u+v*v,q=down/sqrt(l)-sqrt(1-(R/r)**2),k=4*(y*W+x);
+   let a=0,b=0,g=0;
+   if(q<0){
+    let st=rand()>.9985?35+rand()**4*145:0;
+    a=3+st;b=7+st;g=11+st;
+   }else{
+    let t=(r*down-sqrt(max(0,r*r*down*down-l*(r*r-R*R))))/l;
+    let X=t*u*.053+index*15,Z=t*z*.065+42;
+    let p=rock(X+.4*noise(X,Z),Z),m=.34+p*1.6+noise(X*.32,Z*.4)*.4+(rand()-.5)*.12;
+    let haze=air*exp(-q*7);
+    a=m*(base[0]+day*110)+haze*12;b=m*(base[1]+day*72)+haze*17;g=m*(base[2]+day*50)+haze*20
+   }
+   let f=air*(exp(-abs(q)*24)*.52+exp(-abs(q)*160)*.5),dust=air*(tw+.55*day)*exp(-abs(q)*4);
+   let fall=1-.21*(u*u+v*v);
+   d[k]=(a+f*25+dust*170)*fall;d[k+1]=(b+f*60+dust*69)*fall;d[k+2]=(g+f*69+dust*33)*fall;d[k+3]=255
+  }
+ }
+ return im
+}
+function pressed(b,v){b.setAttribute('aria-pressed',v)}
+function draw(){
+ let body=worlds[w],map=body.maps[+$('region').value],target=map.sites[+$('site').value],R=body.r,solar=+$('sun').value;
+ let dip=Math.acos(R/(R+h)),tilt=dip+.254,c=cos(tilt),s=sin(tilt),angle=tilt+.138;
+ let arc=Math.asin((1+h/R)*cos(angle))-PI/2+angle;
+ let k=[w,h,solar,map.name,target[0]].join('/');
+ if(k!==key){background=terrain(R,tilt,solar,target[0]);key=k}
+ ctx.putImageData(background,0,0);targets=[];
+ const lon=map.center.y*rad,lat=map.center.z*rad;
+ // Project map offsets into a shared east/north basis around the target.
+ function location(m,p){
+   let a=m.center.y*rad,b=m.center.z*rad;
+   if(p[4])return [p[4].y*rad,p[4].z*rad];
+   let r=R*cos(b)-p[2]*sin(b);
+   return [a+Math.atan2(p[1],r), Math.atan2(R*sin(b)+p[2]*cos(b),hypot(r,p[1]))]
+ }
+ let [A,B]=location(map,target);B-=arc;
+ for(let m of body.maps)for(let p of m.sites){
+   let [a,b]=location(m,p),east=cos(b)*sin(a-A),north=sin(b)*cos(B)-cos(b)*sin(B)*cos(a-A),up=sin(b)*sin(B)+cos(b)*cos(B)*cos(a-A);
+   let down=h+R*(1-up),forward=R*north,depth=forward*c+down*s,dist=hypot(down,forward,R*east),mu=((R+h)*up-R)/dist;
+   if(mu<=0||depth<=0)continue;
+   let x=W/2+F*R*east/depth,y=H/2+F*(down*c-forward*s)/depth;
+   if(x<0||x>=W||y<0||y>=H)continue;
+   targets.push({x,y,m,p});
+   let night=smooth((1-solar-Math.asin(east)/rad)/10);
+   let tr=exp(-[.14,.044,0][w]*(1-exp(-h/7))/max(.04,mu));
+   let energy=+$('power').value*night*tr/(1+(dist/325)**2);
+   if(on && energy>.001){
+     let size=1.22+1.4/(1+dist/18);
+     ctx.globalCompositeOperation='lighter';
+     let glow=ctx.createRadialGradient(x,y,0,x,y,size*6);
+     for(let [stop,value] of [[0,1],[.09,.91],[.16,.38],[.29,.12],[.55,.035],[1,0]])
+       glow.addColorStop(stop,'rgba(255,74,18,'+min(1,value*energy*1.6)+')');
+     ctx.fillStyle=glow;ctx.fillRect(x-17,y-17,34,34);ctx.globalCompositeOperation='source-over'
+   }
+ }
+ if(labels)for(let {x,y,p} of targets){
+   ctx.strokeStyle='#aecbd590';ctx.beginPath();ctx.arc(x,y,9,0,PI*2);ctx.stroke();
+   ctx.fillStyle='#dcebf4';ctx.font='14px monospace';ctx.fillText('#'+p[0],x+12,y-10)
+ }
+ $('info').textContent=body.name.toUpperCase()+'   /   '+map.name+'   /   '+targets.length+' sites in view';
+ $('km').value=h.toFixed(h<10?1:0)+' km';$('deg').value=solar+'°';$('gain').value=(+$('power').value).toFixed(2)+' ×';
+ $('light').textContent=on?'Lights on':'Lights off';pressed($('light'),on);pressed($('pins'),labels);
+ for(let b of $('presets').children)pressed(b,+b.dataset.h===h)
+}
+function refresh(){cancelAnimationFrame(frame);frame=requestAnimationFrame(draw)}
+function options(id,list){$(id).replaceChildren(...list.map((v,i)=>new Option(v,i)))}
+function region(){options('site',worlds[w].maps[+$('region').value].sites.map(p=>'Outpost '+p[0]));refresh()}
+function world(i){w=i;[...$('worlds').children].forEach((b,j)=>pressed(b,i===j));options('region',worlds[w].maps.map(m=>m.name));region()}
+worlds.forEach((v,i)=>{let b=document.createElement('button');b.textContent=v.name;b.onclick=()=>world(i);$('worlds').append(b)});
+function height(v){h=v;$('alt').value=1000*log(v)/log(1000);refresh()}
+for(let b of $('presets').children)b.onclick=()=>height(+b.dataset.h);
+$('region').onchange=region;$('site').onchange=refresh;
+$('alt').oninput=e=>height(1000**(e.target.value/1000));
+$('sun').oninput=$('power').oninput=refresh;
+$('pins').onclick=()=>{labels=!labels;refresh()};$('light').onclick=()=>{on=!on;refresh()};
+$('reset').onclick=()=>{on=true;labels=false;$('power').value=1;$('sun').value=-18;height(100);world(0)};
+onkeydown=e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key.toLowerCase()==='f')$('light').click();if(e.key.toLowerCase()==='l')$('pins').click()};
+canvas.onclick=e=>{let r=canvas.getBoundingClientRect();for(let t of targets)if(hypot(t.x-(e.clientX-r.left)*W/r.width,t.y-(e.clientY-r.top)*H/r.height)<18){$('region').value=worlds[w].maps.indexOf(t.m);region();$('site').value=t.m.sites.indexOf(t.p);refresh();break}};
+world(0);
+</script></html>

@@ -128,3 +128,52 @@ The unified pixel shader also rolls off the brightest opaque Mid-camera surfaces
 ## Scene exposure in 0.49.4
 
 MaxGain defaults to 1 for the entire scene. DarkSkyBoostStops defaults to zero so the starfield follows the shared exposure. The v15 migration updates the previous defaults of 4 and 2.5 on first launch. HDR highlights may still clip. Use `./live.py gaincap 4` and `./live.py gaincap 1` for a temporary comparison with exposure unlocked. Status reports `gaincap` and the applied `scale`.
+
+## Night outposts
+
+Use `./live.py outposts` to check intensity, loaded site count and the number submitted before depth testing. Compare `./live.py outposts 0` and `./live.py outposts 1` with a fixed camera and held exposure. Use `./live.py outposts reset` to return to the configured intensity. The range is 0–3. Desktop Far camera only.
+
+The local build reads the game's surface maps and career coordinates into an embedded resource. Rebuild after map updates. Check the BepInEx log for the loaded count. Do not distribute the generated game data.
+
+Desktop 0.52.1 menu checks at 2560×1440, fixed exposure within each pair, 1× versus off
+
+| Camera command | Peak red channel increase (8-bit) |
+| --- | ---: |
+| `goto N31 -2.1 -85.768 185 0 -90` | 108 at (1279,719) |
+| `goto ASH -1 -70 450 0 -90` | 84 |
+| `goto TOS 2 -61 450 0 -90` | 83 |
+| `phase ASH 145 40` | 2 within the central 200×200 pixels at render scale 0.0093 |
+
+The crescent test is a proxy view. Check from the N31 surface under night exposure before adjusting the distance floor. Moon surface handoff and occlusion still need a flight test.
+
+## Identify distant disks
+
+`./live.py disks` captures a desktop PNG and adds `disk_CODE=x,y,r` to its text sidecar for each available globe. Coordinates are pixels from the top left. The radius is a small-angle estimate, most useful for distant bodies. A projected position alone does not establish visibility. Bodies behind the camera report `behind`.
+
+With camera and exposure held steady, compare against `./live.py disks ARG` to omit Argento's remote globe renderers for the Far pass of that frame. Substitute the reported body code as needed. Take a final normal capture to confirm the point returns. The active world cannot be omitted. The hook restores renderer flags after Far and again on cleanup.
+
+In a paused N31 menu survey at 2560×1440, latitude 0°, longitude 120°, altitude 200 km and elevation 65°, Kalden projected to a radius of 0.33 px. At heading 90.04° its local peak was 117 → 0 → 117 with normal, omitted and restored captures. At 90.06° it was 9 → 0 → 9. Orbital positions vary. This reproduces motion-sensitive subpixel rendering without identifying the exact body in an earlier flight recording.
+
+`./live.py points` reports desktop point mode and last projected radius (px),
+phase angle (degrees), orbital distance from Noren (Gm), and uncoloured
+signal per pixel solid angle before reflectance, grading and exposure.
+`points 0` temporarily restores stock geometry, `points 1` enables
+the replacement. Ignore cached geometry when switched off. Compare
+`disks` and `disks KAL` while paused and exposure locked.
+
+At 2560×1440 on 0.52.3, nine 0.02° heading steps across Kalden at
+y=638.50 gave stock peak channel values 0, 0, 252, 11, 11, 11, 11,
+201, 0. The replacement gave 228, 230, 234, 236, 237, 236, 235, 232,
+228. Omitting Kalden gave zero. These are post-grade measurements,
+not physical flux. Run the independent kernel checks with
+`mcs -define:PLANET_FLUX_TEST -out:/tmp/flux.exe PlanetFlux.cs StellarDisk.cs tests/PlanetFluxTest.cs && mono /tmp/flux.exe`.
+
+For a desktop distance study, aim into clear sky and use `pointview 15`
+to project the N31 system at 15 Gm with the same point renderer.
+`points` also reports top-left pixel coordinates. Try 8, 15, 50, 150 and
+500 Gm. Use `pointview off` to return to normal. This diagnostic uses
+a virtual observer 45° from the sunward direction and the real positions
+of the moons. It draws over the current view without moving the ship or
+replacing the active terrain. It tests the point footprints, not the
+transition from detailed meshes. Only use ranges where all three radii
+are below 3.25 pixels. One Gm is one million km.

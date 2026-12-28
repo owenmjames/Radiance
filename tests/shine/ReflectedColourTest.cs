@@ -24,7 +24,11 @@ class ReflectedColourTest
         Color mean=ReflectedColour.N31(ground,185000,0);
         Color rim=ReflectedColour.N31(ground,185000,0,0);
         Color crescent=ReflectedColour.N31(ground,185000,3);
-        if (mean.r<=mean.b || rim.b<=rim.r || crescent.b<=crescent.r)
+        // The 3350 K profile stays warm. Its limb and crescent have a
+        // higher blue/red ratio than the full disk, even after Y normalization.
+        if (Math.Abs(mean.b/mean.r-.707/1.339)>.001 ||
+            Math.Abs(rim.b/rim.r-.814/1.235)>.001 ||
+            Math.Abs(crescent.b/crescent.r-.724/1.321)>.001)
             throw new Exception("Disk, limb or phase mismatch");
         Console.WriteLine("Orbital RGB {0:F3} {1:F3} {2:F3}",mean.r,mean.g,mean.b);
     }

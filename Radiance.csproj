@@ -32,6 +32,7 @@
       <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <EmbeddedResource Include="$(IntermediateOutputPath)Outposts.dat" LogicalName="Radiance.Outposts" />
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
@@ -57,6 +58,10 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <Target Name="BuildOutposts" BeforeTargets="PrepareResources">
+    <Exec Command="python3 &quot;$(ProjectDir)tools/outposts/build.py&quot; &quot;$(GameDir)/FlightOfNova_Data/StreamingAssets&quot; &quot;$(IntermediateOutputPath)Outposts.dat&quot;" />
+  </Target>
 
   <!-- Keep the live config honest: the plugin's settings change every build,
        and BepInEx keeps unknown keys forever unless something removes them. -->
