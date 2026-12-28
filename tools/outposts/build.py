@@ -37,3 +37,9 @@ for name,body,file,radius,start in [('N31',0,330,6300,'BRUME LARSEN'),('Telios',
     worlds.append(dict(name=name,r=radius,maps=maps))
 template=Path(__file__).with_name('preview.html.in').read_text()
 out.write_text(template.replace('/*DATA*/',json.dumps(worlds,allow_nan=False).replace('<',r'\u003c')))
+
+if len(sys.argv)>3:
+    import shutil
+    shutil.copyfile(sys.argv[3],out.with_name('reference.png'))
+    study=Path(__file__).with_name('crescent.html.in').read_text()
+    out.with_name('crescent.html').write_text(study.replace('/*ASH*/',json.dumps(worlds[2]).replace('<',r'\u003c')).replace('PREVIEW_FILE',out.name))
