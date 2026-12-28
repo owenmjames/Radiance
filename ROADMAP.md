@@ -176,6 +176,16 @@ Replace or supplement the stock LDR skybox with a sharper, higher-dynamic-range 
 
 **Done when** stars and galactic dust lanes remain crisp without banding or aliasing across desktop and VR, scale cleanly with shared scene exposure, and redden naturally behind planetary atmospheres without dominating the night sky.
 
+## 10. Dynamic chromatic adaptation (post-release, low priority)
+
+Not a blocker for the upcoming release. Today's white balance applies a fixed `ChromaticAdaptation` strength weighted only by local solar elevation (`SunUp` across `-0.08..0.15`) in `RadiancePlugin.cs` / `NorenStar.WhiteBalanceGain`. Replace that static ramp with time-varying perceptual chromatic adaptation driven by what the observer is actually seeing.
+
+- [ ] Drive adaptation strength and target white point smoothly over time (asymmetric time constants analogous to `ExposureModel`'s `TauLight`/`TauDark`) from the dominant metered/modeled scene illuminant rather than `SunUp` alone, while keeping `ChromaticAdaptation` as a user cap/manual override.
+- [ ] Account for viewing transitions—daylight to sunset/night, sunlit exterior to shaded cockpit/station interior, space to atmosphere, and backlit limbs—without snapping or washing out Noren, airglow, stars, or night outpost lights.
+- [ ] Keep the post-grader external HUD camera unaffected, and share a single adaptation state across both VR eyes.
+
+**Done when** white balance drifts naturally as lighting changes (matching how human eyes re-adapt across daylight, twilight, shadow and space), never snaps on camera switches or body transitions, and stays consistent between desktop and VR.
+
 ## Update resilience & repackaging
 
 Keep Radiance decoupled from obfuscated game symbols so minor *Flight of Nova* patches only require a rebuild and smoke test.
