@@ -147,7 +147,8 @@ namespace Radiance
                 float a=i*Mathf.PI/6,b=(i+1)*Mathf.PI/6;
                 Vector3 u=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*pixel;
                 Vector3 v=new Vector3(Mathf.Cos(b),Mathf.Sin(b),0)*pixel;
-                GL.Color(new Color(energy,.105f*energy,.009f*energy,0));
+                // Amber tint normalized to the original linear Rec. 709 luminance.
+                GL.Color(new Color(.87937544f*energy,.14070007f*energy,.01055251f*energy,0));
                 GL.Vertex(p);
                 GL.Color(Color.clear);
                 GL.Vertex(p+u*1.65f); GL.Vertex(p+v*1.65f);
