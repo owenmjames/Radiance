@@ -80,7 +80,7 @@ namespace Radiance
         private void ResetLive()
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
-            _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all"; _nextPlanetApply=0;
+            _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all";
             _testRangeGm=0; _stablePoints=true; _liveOutposts=null; _norenStar.ResetLive(); _liveSkyExp=null;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
@@ -163,8 +163,8 @@ namespace Radiance
                         }
                         if (arg!="all" && arg!="off" && arg!="N31" && arg!="ASH" && arg!="TOS")
                             throw new ArgumentException("bounce all/off/N31/ASH/TOS");
-                        _shineSource=arg; _nextPlanetApply=0; break;
-                    case "shine": _liveShine=Number(arg,0,1)>.5f; _nextPlanetApply=0; break;
+                        _shineSource=arg; break;
+                    case "shine": _liveShine=Number(arg,0,1)>.5f; break;
                     case "airrush": _liveRemoveAirRush=Number(arg,0,1)<.5f; break;
                     case "surfinfo": {
                         var parts=new System.Collections.Generic.List<string>();
@@ -264,11 +264,9 @@ namespace Radiance
                         break;
                     case "startemp":
                         _norenStar.LiveTemperatureK=Number(arg,0f,15000f);
-                        _nextPlanetApply=0;
                         break;
                     case "starspec":
                         _norenStar.LiveSpectrumStrength=Number(arg,0f,1f);
-                        _nextPlanetApply=0;
                         break;
                     case "adapt":
                         _norenStar.LiveAdaptation=Number(arg,0f,1f);

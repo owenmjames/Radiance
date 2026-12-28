@@ -69,10 +69,9 @@ namespace Radiance
         private ConfigEntry<float> _vesselFill, _vesselAlbedo, _skyWeight;
         private readonly NorenStar _norenStar = new NorenStar();
         private ConfigEntry<bool> _driveStarIntensity, _inverseSquare, _driveDistantBodies, _enableHDR;
-        private ConfigEntry<float> _stockPeakIntensity, _planetDiscoverSeconds, _planetApplySeconds;
         private ConfigEntry<float> _maxFalloff, _distantTrim, _distantAmbient, _shineOnTerrain;
-        private ConfigEntry<float> _nightSideNearKm, _nightSideFarKm, _n31NightKm;
-        private ConfigEntry<float> _starIntensity, _referenceDistanceKm;
+        private ConfigEntry<float> _nightSideNearKm, _nightSideFarKm;
+        private ConfigEntry<float> _starIntensity;
         private ConfigEntry<bool> _preferMeasured, _bypassColourLut;
         private ConfigEntry<float> _highlightPriority;
         private ConfigEntry<bool> _tonemapOn, _bloomOn, _protectExternalHud, _removeAirRushCfg;
@@ -80,7 +79,7 @@ namespace Radiance
         private ConfigEntry<int> _bloomDownsampleCfg, _bloomBlurCfg;
         private ConfigEntry<float> _tonemapStrengthCfg, _tonemapWhiteCfg;
         private ConfigEntry<bool> _preExposeDistant, _preExposeAtmosphere;
-        private ConfigEntry<bool> _preExposeSgtSky, _sgtScaleExposure, _scaleAtmosphereESun;
+        private ConfigEntry<bool> _preExposeSgtSky, _scaleAtmosphereESun;
         private ConfigEntry<bool> _preExposeFog, _atmosphereEveryFrame;
         private ConfigEntry<float> _atmosphereFloor;
         private ConfigEntry<string> _planetProperties;
@@ -116,7 +115,7 @@ namespace Radiance
         private static bool _tonemapWanted;
         private static float _tonemapStrength = 1f, _tonemapWhite = 2f;
         private float _nextAtmoDiscover;
-        private float _nextPlanetDiscover, _nextPlanetApply;
+        private float _nextPlanetDiscover;
 
         private Harmony _harmony;
 
@@ -161,7 +160,8 @@ namespace Radiance
         private static int _lastSecondaryCamW, _lastSecondaryCamH;
         private readonly SkyAdaptation _nightVision = new SkyAdaptation();
         private float _starBoost=1f;
-        private ConfigEntry<float> _starStops;
+        private const float StockPeakIntensity = 1f;
+        private const float PlanetDiscoverSeconds = 10f;
         private float SceneCeiling => Mathf.Max(.01f, _liveGainCap ?? _maxGain.Value);
         private static float[] _lumBuffer = new float[0];
         private GUIStyle _overlayStyle;
@@ -253,11 +253,10 @@ namespace Radiance
                 "altitude curve cannot rescale the model's output. The probe carries all " +
                 "the magnitude.");
 
-            _applyEclipse = Config.Bind("StarLight", "ApplyEclipse", false,
+            _applyEclipse = Config.Bind("StarLight", "ApplyEclipse", true,
                 "Replace the stock 0.101 'moonlight' floor with real umbra geometry: the " +
                 "star switches off when a body is between you and it. This is what makes " +
-                "planetshine the only light source on a night side. Default OFF because " +
-                "it is the one setting here that changes how the game looks to fly.");
+                "planetshine the only light source on a night side.");
             _penumbra = Config.Bind("StarLight", "PenumbraFraction", 0.02f,
                 "Width of the shadow's soft edge, as a fraction of body radius. This is " +
                 "the penumbra, and on a body with air it is also twilight -- it is what " +
@@ -269,14 +268,10 @@ namespace Radiance
                 "approximates: instead of three fudge terms deciding how dark the sky " +
                 "should look, the model says how much light is actually arriving and the " +
                 "exposure follows it.");
-            _keyValue = Config.Bind("Exposure", "KeyValue", 0.12f,
-                "The scene luminance that maps to gain 1, i.e. to the image exactly as the " +
-                "game ships it. This is NOT photographic mid-grey: the model's units are " +
-                "the game's, so the number has to be calibrated rather than assumed. Fly " +
-                "to a scene you consider correctly exposed, read 'scene L' off the " +
-                "overlay, and press the calibrate key -- which sets this to that value. " +
-                "Everything brighter than the reference then darkens, and nothing else " +
-                "changes.");
+            _keyValue = Config.Bind("Exposure", "KeyValue", 0.334508f,
+                "The scene luminance that maps to gain 1 at EVBias=0. Matches the " +
+                "calibrated desktop baseline (equivalent to 109.0843 / 2^8.349188). Press " +
+                "the calibrate key to re-anchor this view to gain 1.");
             _tauLight = Config.Bind("Exposure", "AdaptSecondsToLight", 0.4f,
                 "Time constant when the scene gets BRIGHTER. Fast, like a real eye.");
             _tauDark = Config.Bind("Exposure", "AdaptSecondsToDark", 8f,
@@ -313,26 +308,12 @@ namespace Radiance
                 "about 0x0a -- with that in place no amount of exposure work will give " +
                 "you a black sky, because black is not black.");
 
-            _driveStarIntensity = Config.Bind("StarLight", "DriveIntensity", false,
+            _driveStarIntensity = Config.Bind("StarLight", "DriveIntensity", true,
                 "Take ownership of the star light's intensity instead of scaling what the " +
-                "game's curve produces. This is the lever for 'the world is lit far too " +
-                "faintly': no exposure system can fix an underlit scene, because stopping " +
-                "down a dim frame just makes it dimmer. Raise StarIntensity until the " +
-                "terrain reads like daylight, and let auto-exposure hold the image.");
-            _starIntensity = Config.Bind("StarLight", "StarIntensity", 2f,
-                "Light intensity at ReferenceDistance. Stock peaks at about 1.0, which is " +
-                "where the underlit look comes from. A Lambert surface of albedo 0.3 at " +
-                "normal incidence renders at roughly albedo x intensity, so ~2 puts lit " +
-                "terrain near 0.6 before exposure -- daylight, with headroom left before " +
-                "the LDR frame clips.");
-            _referenceDistanceKm = Config.Bind("StarLight", "ReferenceDistanceKm", 0f,
-                "The distance at which StarIntensity applies. 0 means AUTO: measure the " +
-                "body you are at when Radiance arms, and hold that as the reference for " +
-                "the session. Auto is the safer default because it needs no assumption " +
-                "about what a world unit is worth -- get that wrong and the inverse square " +
-                "turns the error into a brightness error many times larger. Set it " +
-                "explicitly (N31 is ~16,000,000 km from Noren) once the logged distances " +
-                "confirm the game's scale.");
+                "game's curve produces. Raise StarIntensity until the terrain reads like " +
+                "daylight, and let auto-exposure hold the image.");
+            _starIntensity = Config.Bind("StarLight", "StarIntensity", 200f,
+                "Physical star light intensity at N31 reference distance.");
             _maxFalloff = Config.Bind("StarLight", "MaxFalloffRatio", 16f,
                 "Hard limit on how far the inverse square may push a body either way. A " +
                 "real system spans maybe 10x between inner and outer worlds; anything " +
@@ -346,7 +327,7 @@ namespace Radiance
                 "amount of camera HDR or post-exposure brings it back. Lowering the " +
                 "shader's own exposure puts the same scattered light further down the " +
                 "curve, where the gradient still exists.");
-            _preExposeFog = Config.Bind("Exposure", "PreExposeFog", true,
+            _preExposeFog = Config.Bind("Exposure", "PreExposeFog", false,
                 "Scale RenderSettings.fogColor with the exposure. Fog is scattered daylight " +
                 "painted over distant and shaded geometry, so an unexposed one is a light " +
                 "source that survives the star being switched off, appears where nothing is " +
@@ -396,12 +377,12 @@ namespace Radiance
                 "renderer handed over to the other. This feeds the same irradiance into " +
                 "the terrain's own ambient input. 0 restores the old behaviour.");
 
-            _distantAmbient = Config.Bind("StarLight", "DistantNightSideScale", 0.03f,
+            _distantAmbient = Config.Bind("StarLight", "DistantNightSideScale", 0.008f,
                 "How bright a distant body's UNLIT hemisphere is, as a fraction of its day " +
                 "side. The stock value was authored to keep night sides visible in a game " +
                 "with no exposure system, so with one it reads far too bright -- a properly " +
                 "exposed planet whose night half refuses to fall into the sky behind it. " +
-                "Earthshine on our own Moon is around 0.01 of daylight; 0.03 keeps a hint " +
+                "Earthshine on our own Moon is around 0.01 of daylight; 0.008 keeps a hint " +
                 "of the limb without pretending the dark side is lit. Raise it if night " +
                 "sides vanish entirely.");
             _nightSideNearKm = Config.Bind("StarLight", "NightSideFullBrightBelowKm", 30f,
@@ -409,8 +390,6 @@ namespace Radiance
                 "brightness. That value is what makes terrain readable when you are " +
                 "standing on the dark side, and crushing it is precisely how Black Sky made " +
                 "its nights unflyable.");
-            _n31NightKm = Config.Bind("StarLight", "N31NightDimKm", 145f,
-                "Finish fading N31 terrain ambient to the distant value by this altitude, including legacy rendering. Zero uses the general setting.");
             _nightSideFarKm = Config.Bind("StarLight", "NightSideFullyDimmedAboveKm", 400f,
                 "Above this altitude the world you are at is dimmed past its terminator " +
                 "like any other body. In between, the two blend. Being 'the active body' " +
@@ -435,17 +414,6 @@ namespace Radiance
                 "quantity from the same model, per body, from each body's own distance to " +
                 "the star. It is why StarIntensity alone changed the terrain under you and " +
                 "left the planet in your window untouched.");
-            _stockPeakIntensity = Config.Bind("StarLight", "StockPeakIntensity", 1f,
-                "The stock light intensity that StarIntensity is replacing, used to work " +
-                "out how far the distant-body values have to move to match. The game's " +
-                "lightIntensityOverSun01 curve peaks at about 1.0.");
-            _planetDiscoverSeconds = Config.Bind("StarLight", "DiscoverIntervalSeconds", 10f,
-                "How often to re-walk the body hierarchy for planet renderers.");
-            _planetApplySeconds = Config.Bind("StarLight", "ApplyIntervalSeconds", 0f,
-                "How often the per-body values are rewritten. 0 means every frame, which is " +
-                "what exposure needs: the gain changes continuously, and a half-second " +
-                "cadence meant distant bodies were lit by whatever the exposure happened to " +
-                "be when the last tick fired. It is a handful of property-block writes.");
 
             _preExposure = Config.Bind("Exposure", "PreExposure", true,
                 "Apply the exposure to the LIGHTS instead of to the finished frame. This " +
@@ -472,13 +440,7 @@ namespace Radiance
                 "frame from its own curves, so anything written to the skybox material is " +
                 "irrelevant to whatever this one draws. If the stars will not go out no " +
                 "matter how far the exposure stops down, this is why.");
-            _sgtScaleExposure = Config.Bind("Exposure", "SgtScaleExposureToo", false,
-                "Also scale that layer's exposure field, not just its brightness. Both " +
-                "scale the same output, so driving both squares the effect -- try it only " +
-                "if brightness alone is not enough.");
 
-            _starStops = Config.Bind("Exposure", "DarkSkyBoostStops", 0f,
-                "Extra skybox exposure after sustained dark, open sky. Range 0 to 5 stops. Zero disables the extra gain.");
             _skyboxPreExposure = Config.Bind("Exposure", "PreExposeSkybox", true,
                 "Scale the skybox's _Exposure by the same gain. Without it the starfield " +
                 "stays at full brightness while everything else stops down, and daylight " +
@@ -489,8 +451,8 @@ namespace Radiance
                 "scale=0.01 so the skybox vanishes behind thin Telios daylight while remaining " +
                 "1.0x at night scale=1.0).");
 
-            _enableHDR = Config.Bind("Exposure", "EnableHDR", false,
-                "Experimental desktop D3D11 floating scene stack and highlight compression before grading. Left Ctrl+F8 toggles for this session.");
+            _enableHDR = Config.Bind("Exposure", "EnableHDR", true,
+                "Desktop D3D11 floating scene stack and highlight compression before grading. Left Ctrl+F8 toggles for this session.");
 
             _useBruneton = Config.Bind("Bruneton", "N31Orbit", true,
                 "Experimental N31 orbital atmosphere with desktop HDR. Left Ctrl+B toggles for this session.");
@@ -509,7 +471,7 @@ namespace Radiance
                 "Add a soft glow to graded highlights with D3D11. Requires Radiance auto-exposure.");
             _protectExternalHud = Config.Bind("Bloom", "ProtectExternalHUD", true,
                 "Render the third-person HUD (including 3D Orbit Draw lines) on a dedicated post-grader camera so it skips both bloom and white balance.");
-            _bloomIntensityCfg = Config.Bind("Bloom", "Intensity", 0.28f,
+            _bloomIntensityCfg = Config.Bind("Bloom", "Intensity", 0.55f,
                 "Strength of the glow from 0 to 1.");
             _thresholdCfg = Config.Bind("Bloom", "Threshold", 0.72f,
                 "Highlight luminance from 0 to 1. Raise to restrict the glow to brighter details.");
@@ -517,7 +479,7 @@ namespace Radiance
                 "Gradual transition around the threshold from 0 to 1.");
             _bloomDownsampleCfg = Config.Bind("Bloom", "Downsample", 1,
                 "Start at half resolution (1) or quarter resolution (2) for lower GPU cost.");
-            _bloomBlurCfg = Config.Bind("Bloom", "BlurPasses", 4,
+            _bloomBlurCfg = Config.Bind("Bloom", "BlurPasses", 6,
                 "Number of blur levels from 3 to 6. Higher values spread light farther.");
 
             _tonemapOn = Config.Bind("Exposure", "Tonemap", true,
@@ -595,10 +557,9 @@ namespace Radiance
                 "solos planetshine, Shift+F12 calibrates and Ctrl+F11 dumps -- and Dynamic Sky, if it " +
                 "is ever run alongside, owns F10.");
 
-            _showOverlay = Config.Bind("Diagnostics", "ShowOverlay", true,
+            _showOverlay = Config.Bind("Diagnostics", "ShowOverlay", false,
                 "On-screen readout of the model: what it thinks is in view, what it is " +
-                "metering, and what the exposure is doing. On by default because the " +
-                "first question about a lighting model is always whether it is running.");
+                "metering, and what the exposure is doing.");
             _showSphere = Config.Bind("Diagnostics", "ShowProbeSphere", false,
                 "Put a matte white sphere in front of the camera. It is a light meter you " +
                 "can see: it is lit by nothing but the ambient probe and the star, so if " +
@@ -654,7 +615,7 @@ namespace Radiance
             _vrBias = Config.Bind("Exposure", "CockpitVREVBias", _evBias.Value,
                 "Independent cockpit VR exposure bias in stops. F1 brightens and F2 darkens while flying in VR.");
             _bias = _evBias.Value;
-            Logger.LogInfo($"Radiance 0.51.2 loading. {_brighterKey.Value}/{_darkerKey.Value} " +
+            Logger.LogInfo($"Radiance {Info.Metadata.Version} loading. {_brighterKey.Value}/{_darkerKey.Value} " +
                            $"adjust exposure, {_toggleOverlayKey.Value} toggles the overlay, " +
                            $"{_dumpKey.Value} dumps the model.");
             StartCoroutine(BringUp());
@@ -1403,7 +1364,7 @@ namespace Radiance
                 _measuredLuminance = _measuredP99 = -1f;
                 _exposure.ResetMeter(); _nightVision.Reset(); _starBoost=1f;
                 _meterFrames = _meterEvery;
-                _nextAtmoDiscover = _nextPlanetDiscover = _nextPlanetApply = 0f;
+                _nextAtmoDiscover = _nextPlanetDiscover = 0f;
             }
             _lastCameraPos = cam.transform.position;
             _model.PrepareGeometry(_binding, _lastCameraPos);
@@ -1629,8 +1590,6 @@ namespace Radiance
             // Migrate the old defaults once, leaving custom tuning intact.
             if (stamp.Value < 14 || _maxGain.Value == 4f)
                 Reset(_maxGain, e => (float)e.DefaultValue, "MaxGain");
-            if (_starStops.Value == 2.5f)
-                Reset(_starStops, e => (float)e.DefaultValue, "DarkSkyBoostStops");
             if (Mathf.Approximately(_globeGlint.Value, 0.18f))
                 Reset(_globeGlint, e => (float)e.DefaultValue, "N31GlobeSpecular");
 
@@ -1765,12 +1724,7 @@ namespace Radiance
         private float ActiveBodyNightFactor()
         {
             float near = Mathf.Max(0f, _nightSideNearKm.Value) * 1000f;
-            float endKm = _nightSideFarKm.Value;
-            if (_n31NightKm.Value > 0 && _n31NightKm.Value > _nightSideNearKm.Value &&
-                _binding.Altitude > near && _binding.Altitude < endKm * 1000f &&
-                _binding.ActiveBodyName == "N31")
-                endKm = Mathf.Min(endKm, _n31NightKm.Value);
-            float far = Mathf.Max(near + 1f, endKm * 1000f);
+            float far = Mathf.Max(near + 1f, _nightSideFarKm.Value * 1000f);
             return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(near, far, _binding.Altitude));
         }
 
@@ -1781,9 +1735,6 @@ namespace Radiance
         // quietly redefine "normal" underneath you.
         private float ReferenceDistanceM()
         {
-            if (_referenceDistanceKm.Value > 0f)
-                return Mathf.Max(1f, _referenceDistanceKm.Value * 1000f);
-
             if (_norenStar.Active) return (float)StellarDisk.ReferenceDistance;
             if (_autoReferenceM > 0f) return _autoReferenceM;
 
@@ -1880,24 +1831,17 @@ namespace Radiance
             if (!_driveStarIntensity.Value || !_driveDistantBodies.Value)
             {
                 if (_planetLighting.TrackedMaterials > 0) _planetLighting.Restore();
-                _nextPlanetDiscover = _nextPlanetApply = 0f;
+                _nextPlanetDiscover = 0f;
                 return;
             }
 
             if (_planetLighting.SetExplicitProperties(_planetProperties.Value))
-                _nextPlanetDiscover = _nextPlanetApply = 0f;
+                _nextPlanetDiscover = 0f;
             if (Time.time >= _nextPlanetDiscover)
             {
-                _nextPlanetDiscover = Time.time + Mathf.Max(1f, _planetDiscoverSeconds.Value);
+                _nextPlanetDiscover = Time.time + PlanetDiscoverSeconds;
                 _planetLighting.Discover(_binding);
             }
-
-            if (_planetApplySeconds.Value > 0f)
-            {
-                if (Time.time < _nextPlanetApply) return;
-                _nextPlanetApply = Time.time + _planetApplySeconds.Value;
-            }
-
 
             float distantScale = _preExposeDistant.Value ? _renderScale : 1f;
 
@@ -1905,7 +1849,7 @@ namespace Radiance
                 Mathf.Max(0f, _starIntensity.Value) * distantScale
                     * Probe.Scale(Probe.Channel.TerrainStar),
                 ReferenceDistanceM(),
-                _stockPeakIntensity.Value,
+                StockPeakIntensity,
                 _inverseSquare.Value,
                 _maxFalloff.Value,
                 _distantTrim.Value,
@@ -1940,8 +1884,7 @@ namespace Radiance
             // The same physical irradiance the star light is getting,
             // expressed relative to the stock star so the stock ESun stays
             // the reference point.
-            float irradianceScale = _starIrradianceNow
-                                    / Mathf.Max(1e-3f, _stockPeakIntensity.Value);
+            float irradianceScale = _starIrradianceNow / StockPeakIntensity;
 
             _atmosphere.Apply(_renderScale * Probe.Scale(Probe.Channel.Atmosphere),
                               Mathf.Max(0f, _atmosphereFloor.Value),
@@ -1961,8 +1904,7 @@ namespace Radiance
             if (_sky == null || !_sky.Resolve(_binding)) return;
 
             _skyDriven = true;
-            _sky.Apply(_binding, _renderScale * Probe.Scale(Probe.Channel.SgtSky),
-                       _sgtScaleExposure.Value);
+            _sky.Apply(_binding, _renderScale * Probe.Scale(Probe.Channel.SgtSky), false);
         }
 
         // The starfield is a light source like any other and has to stop
@@ -1998,7 +1940,7 @@ namespace Radiance
                 sun=Mathf.Clamp01((cam.fieldOfView*.65f-Vector3.Angle(fwd,_model.StarDir))/15f)
                     * Mathf.Clamp01(_model.EclipseFactor);
             _starBoost=_nightVision.Step(_exposure.UsingMeasured?_darkFraction:0f,
-                open,sun,Time.deltaTime,_starStops.Value);
+                open,sun,Time.deltaTime,0f);
             float skyScale=SkyAdaptation.LimitedGain(_renderScale,SceneCeiling,_starBoost);
             float exp=Mathf.Clamp(_liveSkyExp ?? _skyboxContrastExp.Value,1f,6f);
             float physScale=skyScale<1f ? Mathf.Pow(skyScale,exp) : skyScale;
@@ -2276,7 +2218,7 @@ namespace Radiance
             BodyReport top = _model.Reports.Count > 0 ? _model.Reports[0] : default(BodyReport);
 
             _overlayText =
-                $"RADIANCE 0.51.2 armed={_armed}  ambient={(_driveAmbient ? "on" : "OFF")}" +
+                $"RADIANCE {Info.Metadata.Version} armed={_armed}  ambient={(_driveAmbient ? "on" : "OFF")}" +
                 $"{_conflictNote}  " +
                 $"exposure={(_graderPatched && _autoExposure.Value ? "on" : "off")}\n" +
                 $"star  sun01={_binding.Sun01:F2}  eclipse={_model.EclipseFactor:F2}  " +
@@ -2456,7 +2398,7 @@ namespace Radiance
 
         private void Dump()
         {
-            Logger.LogInfo("=========== RADIANCE 0.51.2 MODEL ===========");
+            Logger.LogInfo($"=========== RADIANCE {Info.Metadata.Version} MODEL ===========");
             Logger.LogInfo($"armed={_armed} ambientAdapter={_driveAmbient} " +
                            $"eclipseAdapter={(_starPatched && _applyEclipse.Value)}");
             Logger.LogInfo($"types: sun={Name(_binding.SunType)} atmo={Name(_binding.AtmoType)} " +
@@ -2515,8 +2457,7 @@ namespace Radiance
                 Logger.LogInfo("--- Distant body scaling (previous tick) ---");
                 foreach (string line in _planetLighting.Trace) Logger.LogInfo(line);
             }
-            Logger.LogInfo($"  reference distance={ReferenceDistanceM() / 1000f:F0}km " +
-                           $"(auto={_referenceDistanceKm.Value <= 0f})");
+            Logger.LogInfo($"  reference distance={ReferenceDistanceM() / 1000f:F0}km");
             Logger.LogInfo($"  distant bodies: {(_planetLighting != null ? _planetLighting.TrackedMaterials : 0)} " +
                            $"materials, {(_planetLighting != null ? _planetLighting.DrivenProperties : 0)} " +
                            $"properties written last tick, latest '" +
