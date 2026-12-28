@@ -16,6 +16,10 @@ class PlanetFluxTest
         Check(PlanetFlux.Signal(1,2*d,100,1,100,1),1.0/6);
         Check(PlanetFlux.Signal(1,d,200,1,100,1),1.0/6);
         Check(PlanetFlux.Signal(1,d,100,1,100,.5),16.0/3);
+        Check(PlanetFlux.Visible(1,2,0),0);
+        Check(PlanetFlux.Visible(2,1,0),.75);
+        Check(PlanetFlux.Visible(1,1,2),1);
+        Check(PlanetFlux.Visible(1,1,1),1.0/3+Math.Sqrt(3)/(2*Math.PI));
         float[] taps=new float[20];
         for(double s=.55;s<=1.73;s+=.01)
         for(int i=0;i<=100;i++) {

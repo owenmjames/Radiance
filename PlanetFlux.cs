@@ -18,6 +18,18 @@ namespace Radiance
                 focal*focal/(forward*forward*forward);
         }
 
+        // Visible fraction of a uniform disk behind a nearer disk. Angular
+        // units, independent of how much their optical footprints overlap.
+        internal static double Visible(double r,double front,double separation)
+        {
+            if(separation>=r+front)return 1;
+            if(separation<=Math.Abs(r-front))return front>=r?0:1-front*front/(r*r);
+            double x=(separation*separation+r*r-front*front)/(2*separation);
+            double y=Math.Sqrt(Math.Max(0,r*r-x*x));
+            double area=r*r*Math.Atan2(y,x)+front*front*Math.Atan2(y,separation-x)-separation*y;
+            return Math.Max(0,Math.Min(1,1-area/(Math.PI*r*r)));
+        }
+
         // Separably normalized Gaussian. Sum over the footprint stays constant
         // during subpixel motion. Clip to the viewport only AFTER normalization.
         internal static void Weights(float[] taps,int n,double fraction,double sigma)

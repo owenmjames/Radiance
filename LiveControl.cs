@@ -81,7 +81,7 @@ namespace Radiance
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
             _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all"; _nextPlanetApply=0;
-            _stablePoints=true; _liveOutposts=null; _norenStar.ResetLive(); _liveSkyExp=null;
+            _testRangeGm=0; _stablePoints=true; _liveOutposts=null; _norenStar.ResetLive(); _liveSkyExp=null;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
             if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
@@ -136,10 +136,13 @@ namespace Radiance
                 string arg=a.Length>3 ? a[3] : "";
                 switch(a[2]) {
                     case "capture": StartCoroutine(LiveCapture()); return;
+                    case "pointview":
+                        _testRangeGm=arg=="off"?0:Number(arg,5,1000);
+                        Reply("OK rangeGm="+_testRangeGm); return;
                     case "points": {
                         if(arg!="") _stablePoints=Number(arg,0,1)>0;
                         string state=$"OK points={_stablePoints} failed={_pointsFailed}";
-                        foreach(var b in _points)if(b!=null && b.pixels>0)state+=FormattableString.Invariant($" {b.code}={b.pixels:F3}px,{b.phase:F2}deg,{b.starGm:F2}Gm,{b.flux:G5}");
+                        foreach(var b in (_testRangeGm>0?_testPoints:_points))if(b!=null && b.pixels>0)state+=FormattableString.Invariant($" {b.code}={b.pixels:F3}px,{b.phase:F2}deg,{b.starGm:F2}Gm,{b.flux:G5},{b.x:F2},{b.y:F2}");
                         Reply(state); return;
                     }
                     case "disks": StartCoroutine(LiveCapture(arg.ToUpperInvariant())); return;

@@ -415,3 +415,19 @@ share the same material and give (0.22171, 0.10887, 0.04749). These are
 surface colour estimates, not measurements of Bond or geometric albedo.
 The model omits atmospheric and cloud contributions to the reflector,
 specular glints, eclipses, thermal emission and real spectral reflectance.
+
+### N31 and its moons as points (0.52.4)
+
+Remote N31, Telios and Ashir use the same Lambert phase and distance
+model. Use the existing estimated Bond albedos of 0.30, 0.25 and 0.12 as
+grey diffuse reflectances. N31 uses the phase-dependent whole-disk colour
+from ReflectedColour. The moons use their existing ground tint estimates
+converted to linear light. Normalize each colour to preserve the adopted
+brightness and account for the Noren spectrum already in the profile.
+
+Angular disk overlap reduces the more distant source by the obscured area
+fraction, approximating uniform brightness across that disk. Optical
+footprints can overlap without any physical occultation. Sum their linear
+RGB per pixel before encoding to the HDR camera target. The nearest
+contributing depth represents that pixel for subsequent scene depth testing.
+The active world's normal terrain and atmosphere remain in control.
