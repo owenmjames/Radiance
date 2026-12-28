@@ -28,7 +28,7 @@ namespace Radiance
         private Func<int> _readEye;
         private Func<bool> _hasCockpit;
         private bool _previewActive, _previewReported;
-        private ConfigEntry<bool> _gradePreview, _overlapMirror;
+        private ConfigEntry<bool> _gradePreview, _overlapMirror, _hideThrusterPreview;
 
         private Camera _vrRigParentFar, _vrMid, _vrNear;
         private Behaviour _vrNearGrade;
@@ -54,6 +54,8 @@ namespace Radiance
         {
             _overlapMirror = Config.Bind("VR", "OverlapMirrorDecision", true,
                 "Allow CockpitVR 0.5.12 to skip an unused desktop draw while the prior submission completes. Requires SkipMirroredDesktop or HalfRateOrbitPanel.");
+            _hideThrusterPreview = Config.Bind("VR", "HideThrusterPreview", true,
+                "Keep the cockpit visible during VTOL/cruise changes. F5 still opens a manual preview.");
             _gradePreview = Config.Bind("VR", "GradeExternalPreview", true,
                 "Use desktop HDR and white balance for the external view panel in VR.");
             _vrEnableHdr = Config.Bind("VR", "EnableHDR", true,
@@ -144,6 +146,13 @@ namespace Radiance
                 var type = _vrPlugin.GetType();
                 _hasCockpit = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), _vrPlugin,
                     AccessTools.Method(type, "HasCockpit"));
+                try
+                {
+                    if (AccessTools.Field(type, "menus")?.FieldType == typeof(ko))
+                        _harmony.Patch(AccessTools.Method(type, "GameMenuOpen"),
+                            postfix: new HarmonyMethod(typeof(RadiancePlugin), nameof(FilterThrusterPreview)));
+                }
+                catch (Exception e) { Logger.LogWarning("VR thruster preview filter unavailable: " + e.Message); }
                 _harmony.Patch(AccessTools.Method(type, "StartFrame"),
                     prefix: new HarmonyMethod(typeof(RadiancePlugin), nameof(EndPreview)));
                 _harmony.Patch(AccessTools.Method(type, "PrepareMirror"),
@@ -162,6 +171,17 @@ namespace Radiance
                 }
             }
             catch (Exception e) { Logger.LogWarning("VR preview unavailable: " + e.Message); }
+        }
+
+        // Only change the automatic menu signal seen by CockpitVR. ScreenPolicy
+        // still owns manual F5 and external cameras. The game owns input/audio.
+        private static void FilterThrusterPreview(ko ___menus, ref bool __result)
+        {
+            if (!__result || !___menus || ___menus.currentMenu != ko.Menu.VesselThrusters ||
+                ___menus.currentPanel != ko.Panel.None) return;
+            var p = _instance;
+            if (p && p.isActiveAndEnabled && p._enabled.Value && p._hideThrusterPreview.Value &&
+                p._hasCockpit()) __result = false;
         }
 
         // PrepareMirror only parks Unity cameras. The previous GPU submission
