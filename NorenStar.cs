@@ -139,6 +139,35 @@ namespace Radiance
                 1f);
         }
 
+        // Unblended blackbody colour (max=1) at EffectiveTempK for tint replacement.
+        public Color BlackbodyGamma
+        {
+            get
+            {
+                if (!Active) return Color.white;
+                float t = EffectiveTempK;
+                if (t <= 100f) return Color.white;
+                UpdateBlackbody(t);
+                return _cachedGamma;
+            }
+        }
+
+        // Replace the game's warm stock sunlight colour with the physical
+        // blackbody tint instead of multiplying two warm colours together.
+        public Color ApplyStarTint(Color stockColor)
+        {
+            if (!Active) return stockColor;
+            float t = EffectiveTempK;
+            float w = EffectiveSpectrumStrength;
+            if (t <= 100f || w <= 0f) return stockColor;
+            UpdateBlackbody(t);
+            return new Color(
+                Mathf.Lerp(stockColor.r, _cachedGamma.r, w),
+                Mathf.Lerp(stockColor.g, _cachedGamma.g, w),
+                Mathf.Lerp(stockColor.b, _cachedGamma.b, w),
+                stockColor.a);
+        }
+
         // Returns Gamma-space RGB tint (max=1) normalized from CIE 1931 Planck blackbody.
         // Color.white when disabled or strength=0 or temp<=0.
         public Color StarTintGamma
@@ -237,16 +266,11 @@ namespace Radiance
         public void ApplyLightPreCull(Camera cam, Light starLight, bool skip)
         {
             if (skip || _lightApplied || !cam || !starLight) return;
-            Color tint = StarTintGamma;
-            if (tint.r >= 0.9999f && tint.g >= 0.9999f && tint.b >= 0.9999f) return;
+            if (!Active || EffectiveTempK <= 100f || EffectiveSpectrumStrength <= 0f) return;
             _lightCamera = cam;
             _savedLight = starLight;
             _savedLightColor = starLight.color;
-            starLight.color = new Color(
-                _savedLightColor.r * tint.r,
-                _savedLightColor.g * tint.g,
-                _savedLightColor.b * tint.b,
-                _savedLightColor.a);
+            starLight.color = ApplyStarTint(_savedLightColor);
             _lightApplied = true;
         }
 

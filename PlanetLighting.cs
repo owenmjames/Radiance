@@ -136,6 +136,7 @@ namespace Radiance
         private float _lastReference, _lastPeak, _lastFalloff, _lastTrim;
         private bool _lastInverseSquare, _lastSuppressN31Twilight;
         private Color _lastStarTint = Color.white;
+        private float _lastStarTintStrength;
         private int _lastBody;
         private float _refreshAt;
         public bool FalloffClamped { get; private set; }
@@ -486,9 +487,11 @@ namespace Radiance
                           float referenceDistanceM, float stockPeak, bool inverseSquare,
                           float maxFalloff, float trim, bool trace,
                           float ambientFraction, float activeBodyNightFactor,
-                          float shineRatio, bool suppressN31Twilight = false, Color? starTintOpt = null)
+                          float shineRatio, bool suppressN31Twilight = false, Color? starTintOpt = null,
+                          float starTintStrength = 0f)
         {
             Color starTint = starTintOpt ?? Color.white;
+            float tintW = Mathf.Clamp01(starTintStrength);
             int activeBody = g.ActiveIndex;
             if (!_dirty && !trace && activeBody == _lastBody && Time.unscaledTime < _refreshAt
                 && referenceDistanceM == _lastReference && stockPeak == _lastPeak
@@ -497,7 +500,8 @@ namespace Radiance
                 && Near(ambientFraction, _lastAmbient) && Near(activeBodyNightFactor, _lastNight)
                 && Near(shineRatio, _lastShine)
                 && suppressN31Twilight == _lastSuppressN31Twilight
-                && Near(starTint.r, _lastStarTint.r) && Near(starTint.g, _lastStarTint.g) && Near(starTint.b, _lastStarTint.b))
+                && Near(starTint.r, _lastStarTint.r) && Near(starTint.g, _lastStarTint.g) && Near(starTint.b, _lastStarTint.b)
+                && Near(tintW, _lastStarTintStrength))
             {
                 SkippedFrames++;
                 return;
@@ -518,6 +522,7 @@ namespace Radiance
             _lastShine = shineRatio;
             _lastSuppressN31Twilight = suppressN31Twilight;
             _lastStarTint = starTint;
+            _lastStarTintStrength = tintW;
             _dirty = false;
 
             DrivenProperties = 0;
@@ -653,7 +658,11 @@ namespace Radiance
 
                 if (_matStarColor.TryGetValue(m, out Color baseSc))
                 {
-                    Color sc = new Color(baseSc.r * starTint.r, baseSc.g * starTint.g, baseSc.b * starTint.b, baseSc.a);
+                    Color sc = new Color(
+                        Mathf.Lerp(baseSc.r, starTint.r, tintW),
+                        Mathf.Lerp(baseSc.g, starTint.g, tintW),
+                        Mathf.Lerp(baseSc.b, starTint.b, tintW),
+                        baseSc.a);
                     int sid = Id("_LocalStarColor");
                     if (viaBlock) _block.SetColor(sid, sc);
                     else m.SetColor(sid, sc);

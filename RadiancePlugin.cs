@@ -155,6 +155,10 @@ namespace Radiance
         private static readonly AdaptiveMeter _histogram = new AdaptiveMeter();
         private static float _histLight, _darkFraction;
         private static int _readErrors;
+        private static int _lastMeterValid, _lastMeterTotal, _lastMeterNaN;
+        private static int _skippedSecondaryMeters;
+        private static string _lastSecondaryCamName = "<none>";
+        private static int _lastSecondaryCamW, _lastSecondaryCamH;
         private readonly SkyAdaptation _nightVision = new SkyAdaptation();
         private float _starBoost=1f;
         private ConfigEntry<float> _starStops;
@@ -863,10 +867,28 @@ namespace Radiance
         // else's pass -- and the symptom of that is a subtle wobble with the
         // period of the metering interval, which is exactly what a few-frame
         // flicker looks like. The source texture is still valid here.
-        private static void GraderPostfix(RenderTexture __0, Bloom.Pass __state)
+        private static void GraderPostfix(object __instance, RenderTexture __0, Bloom.Pass __state)
         {
             if (_desktop != null && __state.original != null) _desktop.CaptureGrade(__state);
-            try { if (_meterWanted) Meter(__state.original ?? __0); }
+            bool mainFrame = _desktop == null || __state.original != null;
+            try
+            {
+                if (_meterWanted)
+                {
+                    if (mainFrame) Meter(__state.original ?? __0);
+                    else
+                    {
+                        _skippedSecondaryMeters++;
+                        var comp = __instance as Component;
+                        if (comp != null && comp.gameObject != null)
+                        {
+                            string n = comp.gameObject.name;
+                            if (n != _lastSecondaryCamName) _lastSecondaryCamName = n;
+                        }
+                        if (__0 != null) { _lastSecondaryCamW = __0.width; _lastSecondaryCamH = __0.height; }
+                    }
+                }
+            }
             finally
             {
                 if (__state.slot != null && __state.original == null)
@@ -992,7 +1014,7 @@ namespace Radiance
             // existence is the thing being measured.
             double sum = 0;
             float max = 0f;
-            int over = 0, clipped = 0, valid = 0;
+            int over = 0, clipped = 0, valid = 0, nans = 0;
 
             for (int i = 0; i < data.Length; i++)
             {
@@ -1000,7 +1022,7 @@ namespace Radiance
                 float r = Linearise(c.r), g = Linearise(c.g), b = Linearise(c.b);
                 float lum = 0.2126f * r + 0.7152f * g + 0.0722f * b;
 
-                if (float.IsNaN(lum) || float.IsInfinity(lum)) continue;
+                if (float.IsNaN(lum) || float.IsInfinity(lum)) { nans++; continue; }
                 _histogram.Add(i,lum);
                 _lumBuffer[valid++] = lum;
                 sum += lum;
@@ -1014,6 +1036,9 @@ namespace Radiance
                 if (c.r >= 0.995f || c.g >= 0.995f || c.b >= 0.995f) clipped++;
             }
 
+            _lastMeterValid = valid;
+            _lastMeterTotal = data.Length;
+            _lastMeterNaN = nans;
             if (valid == 0) return;
             _histLight = _histogram.Read(_instance._highlightPriority.Value, _captureDaylight);
             _darkFraction = _histogram.DarkFraction;
@@ -1887,7 +1912,8 @@ namespace Radiance
                 ActiveBodyNightFactor(),
                 ShineRatio(),
                 _useBruneton.Value && UnifiedAir && !_stockOverride,
-                _norenStar.StarTintGamma);
+                _norenStar.BlackbodyGamma,
+                _norenStar.Active && _norenStar.EffectiveTempK > 100f ? _norenStar.EffectiveSpectrumStrength : 0f);
             _tracePlanets = false;
         }
 

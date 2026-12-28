@@ -494,12 +494,12 @@ namespace Radiance
             if (c != _far) return;
 
             // Sole-owner guard: when _skyQueued is true, NorenStar skips
-            // ApplyLightPreCull so apply StarTintGamma right here on Far.
+            // ApplyLightPreCull so apply the blackbody tint right here on Far.
             if (_binding.StarLight && !_filteredStar)
             {
                 _filteredStar = _binding.StarLight;
                 _originalStar = _filteredStar.color;
-                _filteredStar.color = _originalStar * _norenStar.StarTintGamma;
+                _filteredStar.color = _norenStar.ApplyStarTint(_originalStar);
             }
 
             // _queuedAir is ordered with distant proxies FIRST and local body LAST.
@@ -614,7 +614,12 @@ namespace Radiance
                     _beforeDiskLight=_filteredStar.intensity;
                     _filteredStar.intensity=_directWithoutLocalShadow.Value;
                 }
-                _filteredStar.color = _originalStar * s.SunFilter * _norenStar.StarTintGamma;
+                Color star = _norenStar.ApplyStarTint(_originalStar);
+                _filteredStar.color = new Color(
+                    star.r * s.SunFilter.r,
+                    star.g * s.SunFilter.g,
+                    star.b * s.SunFilter.b,
+                    star.a);
             }
         }
 

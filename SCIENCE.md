@@ -80,7 +80,17 @@ such.
     D65 monitor—`[NorenStar]` exposes `StarSpectrumStrength` (`0..1`),
     `StarTemperatureK`, and `ChromaticAdaptation` (`0.75` default, applied
     uniformly across daylit worlds including airless Ashir) for live
-    perceptual tuning.
+    perceptual tuning. Because stock sunlight and planet materials are already
+    warm (`Directional light _DAY` live `(1.000, 0.857, 0.627)`, `level1`
+    `(1.000, 0.897, 0.625)`; N31/Telios `_LocalStarColor` `(1.000, 0.831, 0.654)`;
+    Ashir `(1.000, 0.906, 0.807)`), `NorenStar.ApplyStarTint`, `BrunetonOrbit`,
+    and `PlanetLighting` linearly blend toward `BlackbodyGamma` rather than
+    multiplying, keeping ship, terrain, and `SolarOptics` flare locked 1:1 at
+    `StarSpectrumStrength = 1`.
+  - **Cockpit metering isolation:** `GraderPostfix` only meters main desktop
+    HDR frames (`_desktop == null || __state.original != null`), preventing
+    secondary `bpr` cameras such as `Camera Belly Cockpit` (`256×256`) from
+    driving exposure up to `MaxGain` in cockpit view.
   - **Future bodies:** Per-body Bruneton profiles (e.g., Telios in Milestone 6)
     should share `NOREN_STAR`'s spectrum rather than assuming Earth's G2V curve.
   - **M3.2V `N31` LUT bake stats:** `sunlight = {0.433, 1.00, 1.542}` baked

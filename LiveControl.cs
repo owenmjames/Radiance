@@ -221,6 +221,25 @@ namespace Radiance
                     case "solar":
                         Reply($"OK solar={_solarStatus} active={Time.frameCount-_lastSolarFrame<=1} source={_solarSource} distanceM={_solarDistance:G7} screen={_lastSolarScreen}");
                         return;
+                    case "meter": {
+                        var cams = new System.Collections.Generic.List<string>();
+                        foreach (var cam in Camera.allCameras) {
+                            if (!cam) continue;
+                            bool hasG = _graderType != null && cam.GetComponent(_graderType) != null;
+                            if (hasG || cam == _near || cam == _mid || cam == _far) {
+                                var tt = cam.targetTexture;
+                                string tinfo = tt ? $"{tt.name}({tt.width}x{tt.height}/{tt.format})" : "screen";
+                                cams.Add($"{cam.name}[d={cam.depth:F0},g={(hasG?1:0)},tt={tinfo},hdr={(cam.allowHDR?1:0)}]");
+                            }
+                        }
+                        string sl = _binding.StarLight ? $"({_binding.StarLight.color.r:F3},{_binding.StarLight.color.g:F3},{_binding.StarLight.color.b:F3})/i={_binding.StarLight.intensity:G4}" : "none";
+                        string os = $"({_originalStar.r:F3},{_originalStar.g:F3},{_originalStar.b:F3})";
+                        Color st = _norenStar.StarTintGamma;
+                        string ts = $"({st.r:F3},{st.g:F3},{st.b:F3})";
+                        Reply(FormattableString.Invariant(
+                            $"OK gain={_exposure.Gain:G5} scale={_renderScale:G5} mscale={_measuredScale:G5} used={_exposure.UsingMeasured} atMin={_exposure.GainAtMin} atMax={_exposure.GainAtMax} dom={_exposure.Dominant} hist={_histLight:G5} mLum={_measuredLuminance:G5} mMax={_measuredMax:G5} p99={_measuredP99:G5} clip={_measuredClipped:F3} over={_measuredOverOne:F3} dark={_darkFraction:F3} pred={_exposure.PredictedLuminance:G5} valid={_lastMeterValid}/{_lastMeterTotal} nan={_lastMeterNaN} src={_sourceW}x{_sourceH}/{_sourceFormat} skipSec={_skippedSecondaryMeters} sec={_lastSecondaryCamName}({_lastSecondaryCamW}x{_lastSecondaryCamH}) starLight={sl} origStar={os} filtered={(_filteredStar!=null)} tint={ts} cams={string.Join(";", cams)}"));
+                        return;
+                    }
                     case "star":
                         Reply("OK "+_norenStar.Summary(_binding));
                         return;
