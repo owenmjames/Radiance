@@ -56,7 +56,8 @@ namespace Radiance
             (_vrRunning!=null && !(bool)_vrRunning.GetValue(_vrPlugin)));
 
         private bool IsScene(object grade) => _armedFrame==Time.frameCount &&
-            ReferenceEquals(grade,_sceneGrade) && _near && !_near.targetTexture;
+            ReferenceEquals(grade,_sceneGrade) && _near &&
+            (_vrRenderingEye >= 0 ? _near.targetTexture == _vrEyeTarget : !_near.targetTexture);
 
         // Leave the game's cameras alone outside of rendering, including when
         // the VR plugin builds its camera list in the next update.
@@ -201,6 +202,7 @@ namespace Radiance
         }
         private void StopDesktop()
         {
+            StopVrHdr();
             DetachStack();
             StopAir();
             ReleaseSolar();

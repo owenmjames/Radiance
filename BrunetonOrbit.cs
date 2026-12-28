@@ -55,7 +55,14 @@ namespace Radiance
             public AirState(AtmosphereProfile profile) { Profile = profile; }
         }
 
-        private readonly Dictionary<string, AirState> _airStates = new Dictionary<string, AirState>();
+        private int _targetSlot;
+        private bool _vrManualAir;
+        private readonly Dictionary<string, AirState>[] _airStateSlots = {
+            new Dictionary<string, AirState>(),
+            new Dictionary<string, AirState>(),
+            new Dictionary<string, AirState>()
+        };
+        private Dictionary<string, AirState> _airStates => _airStateSlots[_targetSlot];
         private readonly List<AirState> _queuedAir = new List<AirState>(4);
         private AirState _localAir;
 
@@ -363,8 +370,12 @@ namespace Radiance
                 if (!_skyQueued)
                 {
                     _skyQueued = true;
-                    Camera.onPreCull += HideLegacySky;
-                    Camera.onPostRender += CompositeAir;
+                    _vrManualAir = _vrRenderingEye >= 0;
+                    if (!_vrManualAir)
+                    {
+                        Camera.onPreCull += HideLegacySky;
+                        Camera.onPostRender += CompositeAir;
+                    }
                 }
                 return true;
             }
@@ -737,8 +748,12 @@ namespace Radiance
         {
             if (!_skyQueued) return;
             _skyQueued = false;
-            Camera.onPreCull -= HideLegacySky;
-            Camera.onPostRender -= CompositeAir;
+            if (!_vrManualAir)
+            {
+                Camera.onPreCull -= HideLegacySky;
+                Camera.onPostRender -= CompositeAir;
+            }
+            _vrManualAir = false;
             for (int i = 0; i < _queuedAir.Count; i++)
                 RestoreAirState(_queuedAir[i]);
             _queuedAir.Clear();
@@ -755,14 +770,10 @@ namespace Radiance
             _savedFog = false;
         }
 
-        private void StopAir()
+        private void ReleaseAirSlot(int slot)
         {
-            RestoreAir();
-            for (int i = 0; i < _moonTickets.Length; i++)
-            {
-                if (_moonTickets[i] != IntPtr.Zero) { AirDiscard(_moonTickets[i]); _moonTickets[i] = IntPtr.Zero; }
-            }
-            foreach (var kv in _airStates)
+            var map = _airStateSlots[slot];
+            foreach (var kv in map)
             {
                 var s = kv.Value;
                 s.EarlyCommands?.Release(); s.EarlyCommands = null;
@@ -775,7 +786,18 @@ namespace Radiance
                 s.OrbitState = IntPtr.Zero;
                 s.ConfirmedOrbit = false;
             }
-            _airStates.Clear();
+            map.Clear();
+        }
+
+        private void StopAir()
+        {
+            RestoreAir();
+            for (int i = 0; i < _moonTickets.Length; i++)
+            {
+                if (_moonTickets[i] != IntPtr.Zero) { AirDiscard(_moonTickets[i]); _moonTickets[i] = IntPtr.Zero; }
+            }
+            for (int slot = 0; slot < _airStateSlots.Length; slot++)
+                ReleaseAirSlot(slot);
             _orbitState = IntPtr.Zero;
         }
 

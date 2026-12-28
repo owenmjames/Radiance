@@ -9,13 +9,15 @@ namespace Radiance
     {
         private ConfigEntry<bool> _solarOptics;
         private ConfigEntry<float> _solarGlare, _solarGhosts, _solarRays;
-        private IntPtr _solarState;
+        private readonly IntPtr[] _solarStates = new IntPtr[3];
         private readonly float[] _diskParams=new float[40];
         private string _solarStatus="waiting", _solarSource;
         private double _solarDistance;
         private int _lastSolarFrame=-10;
         private Vector4 _lastSolarScreen;
-        private CommandBuffer _sunDraw;
+        private readonly CommandBuffer[] _sunDraws = new CommandBuffer[3];
+        private Camera _solarCamera;
+        private int _solarSlot;
         private readonly Renderer[] _stockSolar = new Renderer[3];
         private readonly bool[] _solarHidden = new bool[3];
         private bool _diskQueued, _replacingSun, _solarFailed, _solarReported;
@@ -106,30 +108,38 @@ namespace Radiance
                     SolarFallback("invalid stellar geometry"); return;
                 }
                 float ratio=(float)(radius/distance);
-                if(_solarState==IntPtr.Zero) {
+                int slot = _targetSlot;
+                if(_solarStates[slot]==IntPtr.Zero) {
                     int hr=MoonNewAlbedo(_world.GetNativeTexturePtr(),_world.GetNativeDepthBufferPtr(),
-                        IntPtr.Zero,IntPtr.Zero,out _solarState);
-                    if(hr<0 || _solarState==IntPtr.Zero) throw new InvalidOperationException($"solar target 0x{hr:X8}");
-                    _sunDraw=new CommandBuffer{name="Radiance blackbody photosphere"};
+                        IntPtr.Zero,IntPtr.Zero,out _solarStates[slot]);
+                    if(hr<0 || _solarStates[slot]==IntPtr.Zero) throw new InvalidOperationException($"solar target 0x{hr:X8}");
+                    _sunDraws[slot]=new CommandBuffer{name="Radiance blackbody photosphere"};
                     if(_once==IntPtr.Zero) _once=AirOnceCallback();
                 }
-                int status=OrbitStatus(_solarState);
+                int status=OrbitStatus(_solarStates[slot]);
                 if(status<0) throw new InvalidOperationException($"solar draw 0x{status:X8}");
                 var local=_far.transform.InverseTransformDirection(direction);
-                float focal=.5f*_far.projectionMatrix.m11;
+                var proj=_far.projectionMatrix;
+                float aspect=_far.aspect;
+                float focal=.5f*proj.m11;
+                float sx=local.x*focal/Mathf.Max(1e-6f,local.z)-.5f*proj.m02*aspect;
+                float sy=local.y*focal/Mathf.Max(1e-6f,local.z)-.5f*proj.m12;
                 float power=Mathf.Max(0,_starIrradianceNow*_renderScale);
                 float peak=Mathf.Pow(power/(Mathf.PI*ratio*ratio),1f/2.2f);
                 var tint=_norenStar.StarTintGamma;
-                _sunDraw.Clear();
-                if(local.z>0 && peak>0 && Mathf.Abs(local.x)*focal<.5f*_far.aspect*local.z+ratio*(focal+_far.aspect)
-                    && Mathf.Abs(local.y)*focal<.5f*local.z+ratio*(focal+1)) {
+                var cmd=_sunDraws[slot];
+                cmd.Clear();
+                if(local.z>0 && peak>0 && Mathf.Abs(sx)<.5f*aspect+ratio*(focal+aspect)
+                    && Mathf.Abs(sy)<.5f+ratio*(focal+1)) {
                     _diskParams[0]=local.x; _diskParams[1]=local.y; _diskParams[2]=local.z; _diskParams[3]=ratio;
                     _diskParams[4]=tint.r*peak; _diskParams[5]=tint.g*peak; _diskParams[6]=tint.b*peak;
-                    _diskParams[8]=_far.aspect; _diskParams[9]=focal; _diskParams[19]=204;
-                    IssueOnce(_sunDraw,_diskParams,_solarState);
-                    _far.AddCommandBuffer(SolarEvent,_sunDraw);
+                    _diskParams[8]=aspect; _diskParams[9]=focal; _diskParams[10]=proj.m02; _diskParams[11]=proj.m12; _diskParams[19]=204;
+                    IssueOnce(cmd,_diskParams,_solarStates[slot]);
+                    _far.AddCommandBuffer(SolarEvent,cmd);
+                    _solarCamera=_far;
+                    _solarSlot=slot;
                     _diskQueued=true;
-                    _solarScreen=new Vector4(local.x*focal/local.z,local.y*focal/local.z,focal*ratio,peak);
+                    _solarScreen=new Vector4(sx,sy,focal*ratio,peak);
                     _solarGain=new Vector4(Mathf.Clamp(_solarGlare.Value,0,3),Mathf.Clamp(_solarGhosts.Value,0,3),
                         Mathf.Clamp(_solarRays.Value,0,3),focal);
                 }
@@ -163,23 +173,37 @@ namespace Radiance
             return _solarData;
         }
 
+        private void DetachSolarCommand()
+        {
+            if (!_diskQueued) return;
+            if (_solarCamera && _sunDraws[_solarSlot] != null)
+                _solarCamera.RemoveCommandBuffer(SolarEvent, _sunDraws[_solarSlot]);
+            _solarCamera = null;
+            _diskQueued = false;
+        }
+
         private void RestoreSolar()
         {
             _solarRatio=0;
             _solarScreen=_solarGain=Vector4.zero;
             if(!_replacingSun) return;
-            if(_far && _diskQueued) _far.RemoveCommandBuffer(SolarEvent,_sunDraw);
-            _diskQueued=false;
+            DetachSolarCommand();
             for(int i=0;i<3;i++) if(_stockSolar[i]) _stockSolar[i].forceRenderingOff=_solarHidden[i];
             _replacingSun=false;
+        }
+
+        private void ReleaseSolarSlot(int slot)
+        {
+            if (_diskQueued && _solarSlot == slot) DetachSolarCommand();
+            _sunDraws[slot]?.Release(); _sunDraws[slot] = null;
+            if (_solarStates[slot] != IntPtr.Zero) OrbitRelease(_solarStates[slot]);
+            _solarStates[slot] = IntPtr.Zero;
         }
 
         private void ReleaseSolar()
         {
             RestoreSolar();
-            _sunDraw?.Release();_sunDraw=null;
-            if(_solarState!=IntPtr.Zero) OrbitRelease(_solarState);
-            _solarState=IntPtr.Zero;
+            for (int i = 0; i < _solarStates.Length; i++) ReleaseSolarSlot(i);
         }
     }
 }

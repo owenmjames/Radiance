@@ -577,7 +577,9 @@ float4 orbitPS(Varying v, out float z : SV_Depth) : SV_Target {
     if(rowStep.w==204) {
         // Analytic sphere at infinity. Reversed depth zero passes only
         // untouched sky. Keep RGB and the signed tag in the FP16 target.
-        float3 ray=normalize(float3((v.uv-.5)*float2(firstRay.x,1),firstRay.y));
+        // firstRay.zw carries projection m02/m12 for asymmetric VR frustums.
+        float2 p=(v.uv-.5)*float2(firstRay.x,1)+.5*float2(firstRay.z*firstRay.x,firstRay.w);
+        float3 ray=normalize(float3(p,firstRay.y));
         float3 impact=cross(ray,observer.xyz);
         clip(min(dot(ray,observer.xyz),observer.w*observer.w-dot(impact,impact)));
         z=0;

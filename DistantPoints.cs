@@ -78,7 +78,7 @@ namespace Radiance
         private void PreparePoints(Camera cam)
         {
             if(cam!=_far || !_armed || !_enabled.Value || !_stablePoints || _pointsFailed ||
-               cam.stereoEnabled || cam.orthographic || !cam.targetTexture || cam.targetTexture!=_world)return;
+               cam.orthographic || !cam.targetTexture || cam.targetTexture!=_world)return;
             try {
                 RestorePoints(cam);
                 var holders=_binding.LocalBodies;

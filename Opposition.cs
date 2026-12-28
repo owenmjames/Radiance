@@ -312,7 +312,8 @@ namespace Radiance
                QualitySettings.activeColorSpace!=ColorSpace.Gamma) return;
             var rt=c.targetTexture;
             bool desktop=_desktop==this && rt==_world;
-            int eye=desktop ? 0 : _moonEyes!=null && rt==_moonEyes[0] ? 1 :
+            int eye=_vrRenderingEye>=0 ? _vrRenderingEye+1 :
+                desktop ? 0 : _moonEyes!=null && rt==_moonEyes[0] ? 1 :
                 _moonEyes!=null && rt==_moonEyes[1] ? 2 : -1;
             if(eye<0) return;
             bool far=desktop ? c==_far : c.name=="Camera Far";

@@ -466,6 +466,7 @@ namespace Radiance
                 "Fraction of stock specular color on the Telios globe. 0 disables SolidPlanetGamma_III's unclamped back-side Phong glare on the night side.");
             BindTeliosConfig();
             BindAshirConfig();
+            BindVrHdrConfig();
             _airGain = Config.Bind("Bruneton", "ScatteringGain", 1f,
                 "Scale scattered sunlight only (0 to 8). Atmospheric transmission stays independent of exposure.");
             _bloomOn = Config.Bind("Bloom", "Bloom", true,
@@ -1290,8 +1291,8 @@ namespace Radiance
             }
         }
 
-        private void OnEnable() { Camera.onPreCull+=PreparePoints; Camera.onPreRender+=SchedulePointRestore; Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; Camera.onPostRender+=DrawOutposts; }
-        private void OnDisable() { Camera.onPreCull-=PreparePoints; Camera.onPreRender-=SchedulePointRestore; StopPoints(); EndDiskProbe(); Camera.onPostRender-=DrawOutposts; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
+        private void OnEnable() { Camera.onPreCull+=VrPreCull; Camera.onPreCull+=PreparePoints; Camera.onPreRender+=SchedulePointRestore; Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; Camera.onPostRender+=DrawOutposts; Camera.onPostRender+=VrPostRender; }
+        private void OnDisable() { Camera.onPreCull-=VrPreCull; Camera.onPreCull-=PreparePoints; Camera.onPreRender-=SchedulePointRestore; StopPoints(); EndDiskProbe(); Camera.onPostRender-=DrawOutposts; Camera.onPostRender-=VrPostRender; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
         private void RestoreStarLight(Camera c) { _norenStar.RestoreLightPostRender(c); }
 
         private void LateUpdate()

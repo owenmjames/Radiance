@@ -73,7 +73,7 @@ namespace Radiance
         // so another globe or a foreground ridge can hide a site.
         private void DrawOutposts(Camera cam)
         {
-            if(cam!=_far || _planetLighting==null || !_armed || !_enabled.Value || cam.stereoEnabled || _pointFailed) return;
+            if(cam!=_far || _planetLighting==null || !_armed || !_enabled.Value || _pointFailed) return;
             _submittedLights=0;
             if(OutpostGain<=0 || _sites.Count==0 || _model.StarDir.sqrMagnitude<.5f) return;
             try {
@@ -170,9 +170,9 @@ namespace Radiance
                 Vector3 p=view.MultiplyVector(delta*scale);
                 // Small depth bias toward the eye, preserving screen position.
                 p*=1-Mathf.Min(.008f,(remote?radius*.003f:80)/(km*1000));
-                if(-p.z<=cam.nearClipPlane || -p.z>=cam.farClipPlane ||
-                   Mathf.Abs(p.y)>-p.z/cam.projectionMatrix.m11 ||
-                   Mathf.Abs(p.x)>-p.z/cam.projectionMatrix.m00)continue;
+                if(-p.z<=cam.nearClipPlane || -p.z>=cam.farClipPlane)continue;
+                Vector4 clip=cam.projectionMatrix*new Vector4(p.x,p.y,p.z,1f);
+                if(clip.w<=0f || Mathf.Abs(clip.x)>clip.w || Mathf.Abs(clip.y)>clip.w)continue;
                 Point(p,-p.z/focal,energy);
                 _submittedLights++;
             }
