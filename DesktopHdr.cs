@@ -232,9 +232,11 @@ namespace Radiance
             (_far.clearFlags==CameraClearFlags.Skybox || _far.clearFlags==CameraClearFlags.Color) &&
             _mid.clearFlags==CameraClearFlags.Depth && _near.clearFlags==CameraClearFlags.Depth &&
             _sceneGrade && _sceneGrade.isActiveAndEnabled;
-        private void ApplyHDR()
+        private void ApplyHDR(bool preview = false)
         {
-            if (!_enableHDR.Value || _hdrBypass || _hdrFault || !_gradeLive || !DesktopOnly() ||
+            // Keep the panel targets warm across skipped frames and camera switches.
+            if (!preview && !DesktopOnly()) { DetachStack(); _captureHdr=false; return; }
+            if (!_enableHDR.Value || _hdrBypass || _hdrFault || !_gradeLive ||
                 _bloom==null || (!_bloom.Available && !_bloom.Resolve()))
             { DetachDesktopResources(); return; }
             try
@@ -273,7 +275,7 @@ namespace Radiance
                 if(w<64 || h<64) return;
                 if (!_world || !_world.IsCreated() || _world.width!=w || _world.height!=h)
                 {
-                    StopDesktop();
+                    DetachDesktopResources();
                     _world=new RenderTexture(w,h,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear)
                         {name="Radiance Far + Mid",hideFlags=HideFlags.HideAndDontSave,antiAliasing=1};
                     if (!_world.Create() || _world.format!=RenderTextureFormat.ARGBHalf)
@@ -283,7 +285,7 @@ namespace Radiance
                     Logger.LogInfo($"Desktop HDR Far + Mid {_world.graphicsFormat} {w}x{h}, Near grade {_sceneGrade.GetType().Name}");
                     _nextSample=0;
                 }
-                _captureHdr=Time.unscaledTime>=_nextSample;
+                _captureHdr=!preview && Time.unscaledTime>=_nextSample;
                 if(_captureHdr) _nextSample=Time.unscaledTime+12;
                 _farHdr=_far.allowHDR; _midHdr=_mid.allowHDR; _nearHdr=_near.allowHDR;
                 _desktop=this;
@@ -291,7 +293,7 @@ namespace Radiance
                 _far.allowHDR=_mid.allowHDR=_near.allowHDR=true;
                 _far.targetTexture=_mid.targetTexture=_world;
                 _near.AddCommandBuffer(TransferEvent,_transfer);
-                ApplySurvey();
+                if (!preview) ApplySurvey();
                 PrepareSolar();
                 PrepareSurface();
                 if (_captureHdr)

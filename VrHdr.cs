@@ -25,7 +25,10 @@ namespace Radiance
         private int _vrRenderingEye = -1;
         private int _vrActiveEye = -1;
         private bool _vrEyePropSearched, _vrHdrFault;
-        private PropertyInfo _vrEyeProp;
+        private Func<int> _readEye;
+        private Func<bool> _hasCockpit;
+        private bool _previewActive, _previewReported;
+        private ConfigEntry<bool> _gradePreview;
 
         private Camera _vrRigParentFar, _vrMid, _vrNear;
         private Behaviour _vrNearGrade;
@@ -49,6 +52,8 @@ namespace Radiance
 
         private void BindVrHdrConfig()
         {
+            _gradePreview = Config.Bind("VR", "GradeExternalPreview", true,
+                "Use desktop HDR and white balance for the external view panel in VR.");
             _vrEnableHdr = Config.Bind("VR", "EnableHDR", true,
                 "Enable the full per-eye FP16 HDR stack in cockpit VR (Bruneton N31 & Telios, " +
                 "airglow, solar optics, pre-UI white balance, outposts, and distant planets). " +
@@ -63,13 +68,14 @@ namespace Radiance
                 if (Chainloader.PluginInfos.TryGetValue("soymonster.flightofnova.cockpitvr", out var info)
                     && info?.Instance != null)
                 {
-                    _vrEyeProp = info.Instance.GetType().GetProperty(
-                        "RenderingEye", BindingFlags.Public | BindingFlags.Static);
+                    var getter = info.Instance.GetType().GetProperty(
+                        "RenderingEye", BindingFlags.Public | BindingFlags.Static)?.GetGetMethod();
+                    if (getter?.ReturnType == typeof(int))
+                        _readEye = (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), getter);
                 }
             }
-            if (_vrEyeProp == null) return -1;
-            object v = _vrEyeProp.GetValue(null, null);
-            return v is int eye && (eye == 0 || eye == 1) ? eye : -1;
+            int eye = _readEye?.Invoke() ?? -1;
+            return eye == 0 || eye == 1 ? eye : -1;
         }
 
         private bool ResolveVrRig(Camera far)
@@ -129,7 +135,46 @@ namespace Radiance
                 _harmony.Patch(render, transpiler: new HarmonyMethod(typeof(RadiancePlugin), nameof(WrapEyeDraw)));
                 Logger.LogInfo("Radiance stereo render bridge installed.");
             }
-            catch (Exception e) { Logger.LogWarning("Cockpit VR using stock targets: " + e.Message); }
+            catch (Exception e) { Logger.LogWarning("Cockpit VR using stock targets: " + e.Message); return; }
+
+            try
+            {
+                var type = _vrPlugin.GetType();
+                _hasCockpit = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), _vrPlugin,
+                    AccessTools.Method(type, "HasCockpit"));
+                _harmony.Patch(AccessTools.Method(type, "StartFrame"),
+                    prefix: new HarmonyMethod(typeof(RadiancePlugin), nameof(EndPreview)));
+                _harmony.Patch(AccessTools.Method(type, "PrepareMirror"),
+                    postfix: new HarmonyMethod(typeof(RadiancePlugin), nameof(BeginPreview)));
+                Logger.LogInfo("VR external preview bridge installed.");
+            }
+            catch (Exception e) { Logger.LogWarning("VR preview unavailable: " + e.Message); }
+        }
+
+        // MirrorPass decides whether to park the desktop cameras at the end of
+        // LateUpdate. Redirecting them earlier prevents the skip optimization.
+        private static void BeginPreview(bool ___running, bool ___repeatPanel)
+        {
+            var p = _instance;
+            if (!___running || ___repeatPanel || !p || !p.isActiveAndEnabled || !p._armed ||
+                !p._enabled.Value || !p._vrEnableHdr.Value || !p._gradePreview.Value ||
+                p._vrHdrFault || p._hasCockpit() || p._vrActiveEye >= 0) return;
+            p.ApplyHDR(true);
+            p._previewActive = _desktop == p;
+        }
+
+        // Release the shared camera stack before CockpitVR collects its layers.
+        private static void EndPreview()
+        {
+            var p = _instance;
+            if (!p || !p._previewActive) return;
+            p._previewActive = false;
+            if (!p._previewReported && p._hdrSubmittedFrame == Time.frameCount)
+            {
+                p.Logger.LogInfo($"VR external preview HDR submitted WB={p._norenStar.EffectiveAdaptation:F2}");
+                p._previewReported = true;
+            }
+            p.DetachStack();
         }
 
         private static IEnumerable<CodeInstruction> WrapEyeDraw(IEnumerable<CodeInstruction> instructions)
