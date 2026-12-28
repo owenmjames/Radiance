@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.52.1")]
+    [BepInPlugin(Guid, "Radiance", "0.52.2")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -1328,7 +1328,7 @@ namespace Radiance
         }
 
         private void OnEnable() { Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; Camera.onPostRender+=DrawOutposts; }
-        private void OnDisable() { Camera.onPostRender-=DrawOutposts; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
+        private void OnDisable() { EndDiskProbe(); Camera.onPostRender-=DrawOutposts; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
         private void RestoreStarLight(Camera c) { _norenStar.RestoreLightPostRender(c); }
 
         private void LateUpdate()

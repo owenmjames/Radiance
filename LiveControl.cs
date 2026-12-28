@@ -136,6 +136,7 @@ namespace Radiance
                 string arg=a.Length>3 ? a[3] : "";
                 switch(a[2]) {
                     case "capture": StartCoroutine(LiveCapture()); return;
+                    case "disks": StartCoroutine(LiveCapture(arg.ToUpperInvariant())); return;
                     case "perf": StartCoroutine(LivePerf((int)Number(arg,10,600))); return;
                     case "hold":
                         _liveHold=Number(arg,0,1)>0;
@@ -321,10 +322,20 @@ namespace Radiance
         }
         private string LiveStatus() => FormattableString.Invariant(
             $"frame={Time.frameCount} armed={_armed} body={_binding?.ActiveBodyName} altitude_m={_binding?.Altitude:F0} air={_airFrame>=Time.frameCount-1} unified={_unifiedFrame && !_stockOverride} view={_airView} scale={_renderScale:G6} held={_liveHold || _holdGain || _airView!=0} manualHold={_holdGain} liveHold={_liveHold} ev={_liveEV} scatter={AirScale} gaincap={SceneCeiling:G4} skystrength={_skyStrength} daymeter={_dayMeter} daylight={_captureDaylight:F3} skyprobe={_skyProbeFrame>=Time.frameCount-1} skyfill={(_liveSkyFill?1:0)} shine={(_liveShine?1:0)} shineActive={ShineEnabled} regolith={_regolith} twopass={(_twoPassMoon?1:0)} surge={_surgeStrength} ash={_ashirLight.phase:F3}/{_ashirLight.radius:F3}/{_ashirLight.gain:F4} tos={_teliosLight.phase:F3}/{_teliosLight.radius:F3}/{_teliosLight.gain:F4} glint={GlobeGlint} tosglint={TeliosGlobeGlint} proxy={_proxyAir} custom={_liveProgram!=null} camera_km={_liveHeight} posed={_poseFrame>=Time.frameCount-1} survey=1 paused={_paused} clean={_clean} size={Screen.width}x{Screen.height}");
-        private IEnumerator LiveCapture()
+        private IEnumerator LiveCapture(string omit=null)
         {
             yield return null;
-            yield return new WaitForEndOfFrame();
+            if(omit!=null) {
+                _diskReport=null; _omitDisk=omit; _diskFrame=-1;
+                Camera.onPreCull+=ProbeDisks;
+                Camera.onPostRender+=RestoreDisk;
+            }
+            try { yield return new WaitForEndOfFrame(); }
+            finally { if(omit!=null) EndDiskProbe(); }
+            if(omit!=null && (_diskFrame!=Time.frameCount || _diskReport==null)) {
+                Reply("ERROR Missing Far camera or requested remote disk");
+                yield break;
+            }
             Texture2D image=null;
             var saved=RenderTexture.active;
             try {
@@ -334,7 +345,7 @@ namespace Radiance
                 image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 image.ReadPixels(new Rect(0,0,image.width,image.height),0,0,false);
                 File.WriteAllBytes(Path.Combine(_liveDir,_pending+".png"),image.EncodeToPNG());
-                Reply("OK "+LiveStatus());
+                Reply("OK "+LiveStatus()+(omit==null?"":_diskReport));
             } catch(Exception e) { Reply("ERROR "+e.Message); }
             finally { RenderTexture.active=saved; if(image) Destroy(image); }
         }

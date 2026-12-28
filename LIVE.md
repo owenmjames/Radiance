@@ -145,3 +145,9 @@ Desktop 0.52.1 menu checks at 2560×1440, fixed exposure within each pair, 1× v
 | `phase ASH 145 40` | 2 within the central 200×200 pixels at render scale 0.0093 |
 
 The crescent test is a proxy view. Check from the N31 surface under night exposure before adjusting the distance floor. Moon surface handoff and occlusion still need a flight test.
+
+## Identify distant disks
+
+`./live.py disks` captures a desktop PNG and adds `disk_CODE=x,y,r` to its text sidecar for each available globe. Coordinates are pixels from the top left. The radius is a small-angle estimate, most useful for distant bodies. A projected position alone does not establish visibility. Bodies behind the camera report `behind`.
+
+With camera and exposure held steady, compare against `./live.py disks ARG` to omit Argento's remote globe renderers for the Far pass of that frame. Substitute the reported body code as needed. Take a final normal capture to confirm the point returns. The active world cannot be omitted. The hook restores renderer flags after Far and again on cleanup.

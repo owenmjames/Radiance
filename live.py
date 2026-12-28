@@ -54,7 +54,7 @@ def request(session, command, shader=None):
         result = reply.read_text().strip()
         if not result.startswith('OK '):
             raise RuntimeError(result)
-        if command == 'capture':
+        if command == 'capture' or command.split()[0] == 'disks':
             shot = LIVE/(key+'.png')
             print(shot, flush=True)
             shot.with_suffix('.txt').write_text(result+'\n')
