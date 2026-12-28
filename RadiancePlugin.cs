@@ -465,6 +465,7 @@ namespace Radiance
             _teliosGlobeGlint = Config.Bind("Bruneton", "TeliosGlobeSpecular", 0f,
                 "Fraction of stock specular color on the Telios globe. 0 disables SolidPlanetGamma_III's unclamped back-side Phong glare on the night side.");
             BindTeliosConfig();
+            BindAshirConfig();
             _airGain = Config.Bind("Bruneton", "ScatteringGain", 1f,
                 "Scale scattered sunlight only (0 to 8). Atmospheric transmission stays independent of exposure.");
             _bloomOn = Config.Bind("Bloom", "Bloom", true,
@@ -620,6 +621,7 @@ namespace Radiance
                            $"{_dumpKey.Value} dumps the model.");
             StartCoroutine(BringUp());
             StartCoroutine(ApplyTeliosFixRoutine());
+            StartCoroutine(ApplyAshirFixRoutine());
         }
 
         private IEnumerator BringUp()

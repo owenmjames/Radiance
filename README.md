@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/9d4df0a6-0c66-4b5e-992b-397fc702e028
 
 ## What It Changes
 
-- **Precomputed Bruneton atmospheres (`N31` & `Telios`):** Four-order multiple-scattering LUTs baked with wavelength-dependent mineral dust and the `3,350 K` M3.2V `NOREN_STAR` spectrum, running simultaneously for both local flight and distant planetary proxies. Includes stratified night airglow on N31 and folds in `TeliosAtmoFix` (atmosphere rebalance + `MEREEK` station at `150 km`).
+- **Precomputed Bruneton atmospheres (`N31` & `Telios`) & airless `Ashir`:** Four-order multiple-scattering LUTs baked with wavelength-dependent mineral dust and the `3,350 K` M3.2V `NOREN_STAR` spectrum, running simultaneously for both local flight and distant planetary proxies. Includes stratified night airglow on N31, folds in `TeliosAtmoFix` (atmosphere rebalance + `MEREEK` station at `150 km`), and folds in `AshirAtmoRemoval` (removes Ashir's stock atmosphere at close, mid, and >7,100 km proxy ranges while keeping its night side).
 - **M3.2V star & orbital model:** Scales planetary orbital velocities to match `0.34 M☉` while preserving distances, and aligns direct sunlight, planet shaders, and the solar flare to the same `3,350 K` blackbody spectrum with configurable von Kries chromatic adaptation (`0.75` default, applied before the HUD layer).
 - **Occlusion-aware solar optics:** Replaces the stock sun sprites with an analytic photosphere, veiling glare, diffraction rays, and internal lens reflections driven by a GPU occlusion integral across wings, stations, and planetary limbs.
 - **Planetshine & opposition surge:** Single-bounce mutual illumination between N31, Ashir, and Telios, paired with lunar/Martian-style phase brightening and Lommel-Seeliger shading on airless and dusty globes.
@@ -61,7 +61,8 @@ Requires **BepInEx 5.x (x64, net472)** and **Direct3D 11** (*Flight of Nova* Bui
      TeliosSky.bin
      Bruneton-LICENSE.txt
    ```
-2. Launch the game. Settings are written automatically to `BepInEx/config/owen.floo.radiance.cfg`.
+2. Remove or disable standalone `TeliosAtmoFix.dll` and `AshirAtmoRemoval.dll` (plus `DynamicSky.dll` / `BlackSky.dll`) if installed — Telios and Ashir fixes are built directly into Radiance.
+3. Launch the game. Settings are written automatically to `BepInEx/config/owen.floo.radiance.cfg`.
 
 To uninstall, delete `BepInEx/plugins/Radiance.dll` and `BepInEx/plugins/RadianceBloom/`.
 
