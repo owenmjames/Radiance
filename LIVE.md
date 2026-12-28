@@ -153,3 +153,17 @@ The crescent test is a proxy view. Check from the N31 surface under night exposu
 With camera and exposure held steady, compare against `./live.py disks ARG` to omit Argento's remote globe renderers for the Far pass of that frame. Substitute the reported body code as needed. Take a final normal capture to confirm the point returns. The active world cannot be omitted. The hook restores renderer flags after Far and again on cleanup.
 
 In a paused N31 menu survey at 2560×1440, latitude 0°, longitude 120°, altitude 200 km and elevation 65°, Kalden projected to a radius of 0.33 px. At heading 90.04° its local peak was 117 → 0 → 117 with normal, omitted and restored captures. At 90.06° it was 9 → 0 → 9. Orbital positions vary. This reproduces motion-sensitive subpixel rendering without identifying the exact body in an earlier flight recording.
+
+`./live.py points` reports desktop point mode and last projected radius (px),
+phase angle (degrees), orbital distance from Noren (Gm), and uncoloured
+signal per pixel solid angle before reflectance, grading and exposure.
+`points 0` temporarily restores stock geometry, `points 1` enables
+the replacement. Ignore cached geometry when switched off. Compare
+`disks` and `disks KAL` while paused and exposure locked.
+
+At 2560×1440 on 0.52.3, nine 0.02° heading steps across Kalden at
+y=638.50 gave stock peak channel values 0, 0, 252, 11, 11, 11, 11,
+201, 0. The replacement gave 228, 230, 234, 236, 237, 236, 235, 232,
+228. Omitting Kalden gave zero. These are post-grade measurements,
+not physical flux. Run the independent kernel checks with
+`mcs -define:PLANET_FLUX_TEST -out:/tmp/flux.exe PlanetFlux.cs StellarDisk.cs tests/PlanetFluxTest.cs && mono /tmp/flux.exe`.

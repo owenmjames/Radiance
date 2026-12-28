@@ -42,7 +42,7 @@ namespace Radiance
                     if(!globe || !globe.activeInHierarchy)continue;
                     var mesh=globe.GetComponent<MeshFilter>();
                     var renderer=globe.GetComponent<Renderer>();
-                    if(!mesh || !mesh.sharedMesh || !renderer || !renderer.enabled || renderer.forceRenderingOff)continue;
+                    if(!mesh || !mesh.sharedMesh || !renderer || !renderer.enabled || (renderer.forceRenderingOff && !_pointHidden.Contains(renderer)))continue;
                     var bounds=mesh.sharedMesh.bounds;
                     var t=globe.transform;
                     items.Add(DiskPosition(cam,code,t.TransformPoint(bounds.center),
@@ -71,7 +71,7 @@ namespace Radiance
 
         private void EndDiskProbe()
         {
-            Camera.onPreCull-=ProbeDisks;
+            _omitDisk=null; Camera.onPreCull-=ProbeDisks;
             Camera.onPostRender-=RestoreDisk;
             RestoreDisk(null);
         }

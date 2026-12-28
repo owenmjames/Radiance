@@ -36,6 +36,20 @@ namespace Radiance
             }
         }
 
+        private void EnsurePointMaterial()
+        {
+            if(!_pointMaterial) {
+                var shader=Shader.Find("Hidden/Internal-Colored");
+                if(!shader || !shader.isSupported) throw new Exception("Missing Internal-Colored shader");
+                _pointMaterial=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
+                _pointMaterial.SetInt("_SrcBlend",(int)BlendMode.One);
+                _pointMaterial.SetInt("_DstBlend",(int)BlendMode.One);
+                _pointMaterial.SetInt("_Cull",(int)CullMode.Off);
+                _pointMaterial.SetInt("_ZWrite",0);
+                _pointMaterial.SetInt("_ZTest",(int)CompareFunction.LessEqual);
+            }
+        }
+
         // Draw into Far before Mid/Near and scene grading. Keep depth testing
         // so another globe or a foreground ridge can hide a site.
         private void DrawOutposts(Camera cam)
@@ -44,16 +58,7 @@ namespace Radiance
             _submittedLights=0;
             if(OutpostGain<=0 || _sites.Count==0 || _model.StarDir.sqrMagnitude<.5f) return;
             try {
-                if(!_pointMaterial) {
-                    var shader=Shader.Find("Hidden/Internal-Colored");
-                    if(!shader || !shader.isSupported) throw new Exception("Missing Internal-Colored shader");
-                    _pointMaterial=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
-                    _pointMaterial.SetInt("_SrcBlend",(int)BlendMode.One);
-                    _pointMaterial.SetInt("_DstBlend",(int)BlendMode.One);
-                    _pointMaterial.SetInt("_Cull",(int)CullMode.Off);
-                    _pointMaterial.SetInt("_ZWrite",0);
-                    _pointMaterial.SetInt("_ZTest",(int)CompareFunction.LessEqual);
-                }
+                EnsurePointMaterial();
                 if(!_pointMaterial.SetPass(0)) throw new Exception("Point pass unavailable");
                 GL.PushMatrix();
                 try {

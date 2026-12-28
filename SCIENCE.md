@@ -381,3 +381,37 @@ such.
 - Earth nightglow layer stratification: Na D-lines (589 nm, ~90 km), OH
   Meinel bands (~85–87 km), OI green (557.7 nm, ~96 km), OI red (630 nm,
   ~200–300 km).
+
+### Unresolved planets (0.52.3)
+
+Desktop Far replaces Argento, Kalden and PL6–9 below 1.25 pixels in
+equivalent projected radius. Their original solid globe regains direct
+lighting through 3.25 pixels. The point uses a normalized separable Gaussian
+with sigma in pixels of sqrt(0.55² + r²/4), a display filter rather than a
+telescope or eye prescription. Far depth testing and the subsequent atmosphere
+and camera passes still apply. The point layer is added in the game's
+Gamma HDR target, so exact conservation applies to the linear kernel before
+encoding, blending and grading.
+
+For each linear RGB channel the incident irradiance at the observer relative
+to Noren's reference irradiance is
+
+    (2/3) ρ Φ(α) (15.8602 Gm / d_star)² (R / d_observer)²
+    Φ(α) = (sin α + (π − α) cos α) / π
+
+Here α is the star–planet–observer angle. This is Lambert reflection,
+with geometric albedo 2ρ/3 for uniform diffuse reflectance ρ. The reference
+is 1361 W/m² bolometric and the renderer sets the corresponding scene
+intensity. Multiply by Noren's luminance-normalized spectral tint and divide
+by the perspective pixel solid angle cos³(θ)/f². θ is the off-axis angle
+and f is focal length in pixels. The calculation uses real positions for
+distances and render proxies for placement. See the [disk photometry
+definitions](https://iopscience.iop.org/article/10.3847/PSJ/ae2ec6).
+
+Run `python3 tools/planet_reflectance.py` to reproduce the equal-weight
+mean of the two diffuse biome maps, sampled every fourth texel and decoded
+from sRGB. Argento gives (0.25333, 0.18655, 0.10389). Kalden and PL6–9
+share the same material and give (0.22171, 0.10887, 0.04749). These are
+surface colour estimates, not measurements of Bond or geometric albedo.
+The model omits atmospheric and cloud contributions to the reflector,
+specular glints, eclipses, thermal emission and real spectral reflectance.
