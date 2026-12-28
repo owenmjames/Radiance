@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.51.2")]
+    [BepInPlugin(Guid, "Radiance", "0.52.1")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -203,6 +203,8 @@ namespace Radiance
             _binding = new GameBinding(Logger);
 
             _enabled = Config.Bind("General", "Enabled", true, "Master switch.");
+            _outpostGain = Config.Bind("Outposts", "Intensity", 1f, "Night point intensity, 0 disables, range 0 to 3.");
+            LoadOutposts();
             _allowWithDynamicSky = Config.Bind("General", "AllowAlongsideDynamicSky", false,
                 "Dynamic Sky scales RenderSettings.ambientIntensity on its own. Radiance " +
                 "drives the ambient PROBE instead, and the two double up. Leave this false " +
@@ -1325,8 +1327,8 @@ namespace Radiance
             }
         }
 
-        private void OnEnable() { Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; }
-        private void OnDisable() { Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
+        private void OnEnable() { Camera.onPreCull+=ApplyOpposition; Camera.onPostRender+=RestoreStarLight; Camera.onPostRender+=DrawOutposts; }
+        private void OnDisable() { Camera.onPostRender-=DrawOutposts; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
         private void RestoreStarLight(Camera c) { _norenStar.RestoreLightPostRender(c); }
 
         private void LateUpdate()

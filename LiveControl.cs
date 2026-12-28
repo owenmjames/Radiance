@@ -81,7 +81,7 @@ namespace Radiance
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
             _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all"; _nextPlanetApply=0;
-            _norenStar.ResetLive(); _liveSkyExp=null;
+            _liveOutposts=null; _norenStar.ResetLive(); _liveSkyExp=null;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
             if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
@@ -240,6 +240,11 @@ namespace Radiance
                             $"OK gain={_exposure.Gain:G5} scale={_renderScale:G5} mscale={_measuredScale:G5} used={_exposure.UsingMeasured} atMin={_exposure.GainAtMin} atMax={_exposure.GainAtMax} dom={_exposure.Dominant} hist={_histLight:G5} mLum={_measuredLuminance:G5} mMax={_measuredMax:G5} p99={_measuredP99:G5} clip={_measuredClipped:F3} over={_measuredOverOne:F3} dark={_darkFraction:F3} pred={_exposure.PredictedLuminance:G5} valid={_lastMeterValid}/{_lastMeterTotal} nan={_lastMeterNaN} src={_sourceW}x{_sourceH}/{_sourceFormat} skipSec={_skippedSecondaryMeters} sec={_lastSecondaryCamName}({_lastSecondaryCamW}x{_lastSecondaryCamH}) starLight={sl} origStar={os} filtered={(_filteredStar!=null)} tint={ts} cams={string.Join(";", cams)}"));
                         return;
                     }
+                    case "outposts":
+                        if(arg=="reset") _liveOutposts=null;
+                        else if(arg!="") _liveOutposts=Number(arg,0,3);
+                        Reply($"OK gain={OutpostGain} sites={_sites.Count} submitted={_submittedLights}");
+                        return;
                     case "star":
                         Reply("OK "+_norenStar.Summary(_binding));
                         return;

@@ -128,3 +128,9 @@ The unified pixel shader also rolls off the brightest opaque Mid-camera surfaces
 ## Scene exposure in 0.49.4
 
 MaxGain defaults to 1 for the entire scene. DarkSkyBoostStops defaults to zero so the starfield follows the shared exposure. The v15 migration updates the previous defaults of 4 and 2.5 on first launch. HDR highlights may still clip. Use `./live.py gaincap 4` and `./live.py gaincap 1` for a temporary comparison with exposure unlocked. Status reports `gaincap` and the applied `scale`.
+
+## Night outposts
+
+Use `./live.py outposts` to check intensity, loaded site count and the number submitted before depth testing. Compare `./live.py outposts 0` and `./live.py outposts 1` with a fixed camera and held exposure. Use `./live.py outposts reset` to return to the configured intensity. The range is 0–3. Desktop Far camera only.
+
+The local build reads the game's surface maps and career coordinates into an embedded resource. Rebuild after map updates. Check the BepInEx log for the loaded count. Do not distribute the generated game data.

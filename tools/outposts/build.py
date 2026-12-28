@@ -35,6 +35,18 @@ for name,body,file,radius,start in [('N31',0,330,6300,'BRUME LARSEN'),('Telios',
     assert maps and maps[0]['name']==start
     print(name,len(maps),len(seen))
     worlds.append(dict(name=name,r=radius,maps=maps))
+if out.suffix=='.dat':
+    # Local build resource. Never ship synthetic offsets in the live renderer.
+    import struct
+    with out.open('wb') as stream:
+        for world,code in zip(worlds,(b'N31',b'TOS',b'ASH'),strict=True):
+            for region in world['maps']:
+                for idx,_,_,_,point in region['sites']:
+                    if not point or not (-180<=point['y']<=180 and -90<=point['z']<=90):
+                        raise ValueError(f"Invalid coordinates for {code} outpost {idx}")
+                    stream.write(struct.pack('<3sfff',code,point['x'],point['y'],point['z']))
+    sys.exit(0)
+
 template=Path(__file__).with_name('preview.html.in').read_text()
 out.write_text(template.replace('/*DATA*/',json.dumps(worlds,allow_nan=False).replace('<',r'\u003c')))
 
