@@ -151,3 +151,5 @@ The crescent test is a proxy view. Check from the N31 surface under night exposu
 `./live.py disks` captures a desktop PNG and adds `disk_CODE=x,y,r` to its text sidecar for each available globe. Coordinates are pixels from the top left. The radius is a small-angle estimate, most useful for distant bodies. A projected position alone does not establish visibility. Bodies behind the camera report `behind`.
 
 With camera and exposure held steady, compare against `./live.py disks ARG` to omit Argento's remote globe renderers for the Far pass of that frame. Substitute the reported body code as needed. Take a final normal capture to confirm the point returns. The active world cannot be omitted. The hook restores renderer flags after Far and again on cleanup.
+
+In a paused N31 menu survey at 2560×1440, latitude 0°, longitude 120°, altitude 200 km and elevation 65°, Kalden projected to a radius of 0.33 px. At heading 90.04° its local peak was 117 → 0 → 117 with normal, omitted and restored captures. At 90.06° it was 9 → 0 → 9. Orbital positions vary. This reproduces motion-sensitive subpixel rendering without identifying the exact body in an earlier flight recording.
