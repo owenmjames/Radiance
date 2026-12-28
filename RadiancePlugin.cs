@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.52.5")]
+    [BepInPlugin(Guid, "Radiance", "0.52.6")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -1170,8 +1170,16 @@ namespace Radiance
         {
             if (!c || c == _uiCamera) return;
             int bit = 1 << layer;
-            if (!_hudMaskBackup.ContainsKey(c)) _hudMaskBackup[c] = c.cullingMask;
-            if ((c.cullingMask & bit) != 0) c.cullingMask &= ~bit;
+            // Loading uses UI-only masks. Never replay those over the flight
+            // masks when F6 hands the cameras to CockpitVR.
+            int mask = c.cullingMask;
+            if ((mask & bit) != 0)
+            {
+                _hudMaskBackup[c] = mask;
+                c.cullingMask = mask & ~bit;
+            }
+            else if (_hudMaskBackup.TryGetValue(c, out int saved) && mask != (saved & ~bit))
+                _hudMaskBackup.Remove(c); // game took ownership again
         }
 
         private void SyncHudLayers()
@@ -1222,8 +1230,13 @@ namespace Radiance
             foreach (var kv in _hudLayerBackup)
                 if (kv.Key) kv.Key.gameObject.layer = kv.Value;
             _hudLayerBackup.Clear();
-            foreach (var kv in _hudMaskBackup)
-                if (kv.Key) kv.Key.cullingMask = kv.Value;
+            if (_hudLayer >= 0)
+            {
+                int bit = 1 << _hudLayer;
+                foreach (var kv in _hudMaskBackup)
+                    if (kv.Key && kv.Key.cullingMask == (kv.Value & ~bit))
+                        kv.Key.cullingMask |= bit;
+            }
             _hudMaskBackup.Clear();
             if (_uiCamera) Destroy(_uiCamera.gameObject);
             _uiCamera = null;

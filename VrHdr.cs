@@ -33,6 +33,7 @@ namespace Radiance
         private bool _vrSavedFarHdr, _vrSavedMidHdr, _vrSavedNearHdr, _vrNearAttached;
         private bool _vrSkyLogged, _vrDiagDone;
         private int _gradedEyes;
+        private bool _uiMaskReported;
         private void ReportEyeGrade(RenderTexture source, bool submitted)
         {
             if (_vrActiveEye < 0 || (_gradedEyes & (1 << _vrActiveEye)) != 0) return;
@@ -176,7 +177,15 @@ namespace Radiance
 
             if (c.name == "Camera Far")
             {
-                if (!c.targetTexture || c.orthographic || c.cullingMask == 32) return; // loading UI
+                if (!c.targetTexture || c.orthographic) return;
+                if (c.cullingMask == 32)
+                {
+                    if (!_uiMaskReported)
+                        Logger.LogInfo("VR Far has only the UI layer enabled. Waiting for flight masks.");
+                    _uiMaskReported = true;
+                    return;
+                }
+                _uiMaskReported = false;
                 if (_vrActiveEye >= 0) VrCleanupEye();
                 if (_bloom == null || (!_bloom.Available && !_bloom.Resolve())) return;
                 if (!ResolveVrRig(c)) return;
