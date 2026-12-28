@@ -134,3 +134,14 @@ MaxGain defaults to 1 for the entire scene. DarkSkyBoostStops defaults to zero s
 Use `./live.py outposts` to check intensity, loaded site count and the number submitted before depth testing. Compare `./live.py outposts 0` and `./live.py outposts 1` with a fixed camera and held exposure. Use `./live.py outposts reset` to return to the configured intensity. The range is 0–3. Desktop Far camera only.
 
 The local build reads the game's surface maps and career coordinates into an embedded resource. Rebuild after map updates. Check the BepInEx log for the loaded count. Do not distribute the generated game data.
+
+Desktop 0.52.1 menu checks at 2560×1440, fixed exposure within each pair, 1× versus off
+
+| Camera command | Peak red channel increase (8-bit) |
+| --- | ---: |
+| `goto N31 -2.1 -85.768 185 0 -90` | 108 at (1279,719) |
+| `goto ASH -1 -70 450 0 -90` | 84 |
+| `goto TOS 2 -61 450 0 -90` | 83 |
+| `phase ASH 145 40` | 2 within the central 200×200 pixels at render scale 0.0093 |
+
+The crescent test is a proxy view. Check from the N31 surface under night exposure before adjusting the distance floor. Moon surface handoff and occlusion still need a flight test.
