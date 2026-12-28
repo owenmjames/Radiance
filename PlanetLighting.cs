@@ -608,17 +608,17 @@ namespace Radiance
                 // all, and with one it is far too generous. Left alone on the
                 // body underneath you, where crushing the night terrain is
                 // how Black Sky made its nights unflyable.
+                string entryCode = (entry.BodyIndex >= 0 && bodies != null
+                    && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null)
+                    ? bodies[entry.BodyIndex].bodyName.ToString() : "";
+
                 if (_matAmbient.TryGetValue(m, out var ambientBase))
                 {
                     // Keep unified N31's night-side ambient consistent from
                     // surface to orbit instead of ramping 125x brighter below
                     // 145 km (exposed after fixing Menu->Flight compounding).
                     bool flatNight = distant || (suppressN31Twilight
-                        && entry.BodyIndex >= 0 && bodies != null
-                        && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null
-                        && (bodies[entry.BodyIndex].bodyName.ToString() == "N31"
-                            || bodies[entry.BodyIndex].bodyName.ToString() == "ASH"
-                            || bodies[entry.BodyIndex].bodyName.ToString() == "TOS"));
+                        && (entryCode == "N31" || entryCode == "ASH" || entryCode == "TOS"));
                     float fraction = flatNight
                         ? Mathf.Max(0f, ambientFraction)
                         : Mathf.Lerp(1f, Mathf.Max(0f, ambientFraction),
@@ -646,10 +646,7 @@ namespace Radiance
 
                 if (_matTwilight.TryGetValue(m, out Color baseTw))
                 {
-                    string code = (entry.BodyIndex >= 0 && bodies != null
-                        && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null)
-                        ? bodies[entry.BodyIndex].bodyName.ToString() : "";
-                    bool zeroTw = (suppressN31Twilight && (code == "N31" || code == "TOS")) || code == "ASH";
+                    bool zeroTw = (suppressN31Twilight && (entryCode == "N31" || entryCode == "TOS")) || entryCode == "ASH";
                     Color tw = zeroTw ? Color.black : baseTw;
                     int tid = Id("_ColorTwilight");
                     if (viaBlock) _block.SetColor(tid, tw);

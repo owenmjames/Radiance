@@ -26,6 +26,16 @@ namespace Radiance
         private readonly List<Color> _colours=new List<Color>();
         private readonly List<int> _indices=new List<int>();
         private readonly float[] _wx=new float[20],_wy=new float[20];
+        private readonly CelestialBodyProperties[] _bodyCache=new CelestialBodyProperties[10];
+        private readonly string[] _bodyCodes=new string[10];
+        private string BodyCode(CelestialBodyProperties[] bodies,int i)
+        {
+            var body=bodies[i];
+            if(!body) return "";
+            if(i<0 || i>=_bodyCache.Length) return body.bodyName.ToString();
+            if(_bodyCache[i]!=body) { _bodyCache[i]=body; _bodyCodes[i]=body.bodyName.ToString(); }
+            return _bodyCodes[i];
+        }
         private bool _stablePoints=true,_pointsFailed;
         // Aggregate coincident samples before the Gamma HDR conversion.
         private struct PointSample { public Color light; public float z; }
@@ -98,7 +108,7 @@ namespace Radiance
                         var virtualEye=origin+axis*(_testRangeGm*1e9f);
                         var ray=Quaternion.Inverse(Quaternion.LookRotation(-axis,Vector3.up))*(pos-virtualEye).normalized;
                         var mock=_testPoints[i];
-                        if(mock==null)mock=_testPoints[i]=new PointBody{code=bodies[i].bodyName.ToString()};
+                        if(mock==null)mock=_testPoints[i]=new PointBody{code=BodyCode(bodies,i)};
                         mock.pixels=0;
                         if(mock.code!=_omitDisk)
                             DrawPlanet(cam,mock,virtualEye,pos,bodies[i].radius,ray);
@@ -110,7 +120,7 @@ namespace Radiance
                     if(b==null || b.holder!=holders[i] || !b.disk) {
                         var globe=PlanetLighting.FindPlanetObject(holders[i]);
                         if(!globe)continue;
-                        string code=bodies[i].bodyName.ToString();
+                        string code=BodyCode(bodies,i);
                         if(code!="N31" && code!="ASH" && code!="TOS" && code!="ARG" && code!="KAL" && code!="PL6" && code!="PL7" && code!="PL8" && code!="PL9")continue;
                         b=_points[i]=new PointBody {holder=holders[i],code=code,disk=globe.GetComponent<Renderer>(),
                             layers=holders[i].GetComponentsInChildren<Renderer>(true),mesh=globe.GetComponent<MeshFilter>(),
@@ -165,7 +175,7 @@ namespace Radiance
                 var locations=_binding.Locations;
                 var bodies=_binding.Bodies;
                 for(int j=0;j<locations.Length && j<bodies.Length;j++) {
-                    if((j!=0 && j!=4 && j!=5) || !locations[j] || !bodies[j] || bodies[j].bodyName.ToString()==b.code)continue;
+                    if((j!=0 && j!=4 && j!=5) || !locations[j] || !bodies[j] || BodyCode(bodies,j)==b.code)continue;
                     if(!testRay.HasValue && j==_binding.ActiveIndex)continue; // covered by scene depth
                     var other=(j==_binding.ActiveIndex && _binding.Planet ?
                         _binding.Planet.transform.position : locations[j].transform.position)-eye;

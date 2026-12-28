@@ -10,7 +10,26 @@ namespace Radiance
     public partial class RadiancePlugin
     {
         private struct Site { public Vector3 normal; public float radius; public string code; }
+        private struct OutpostBodyCache
+        {
+            public CelestialBodyProperties body;
+            public string code;
+            public Renderer disk;
+            public MeshFilter mesh;
+        }
+        private static readonly Vector3[] Ring = BuildRing();
+        private static Vector3[] BuildRing()
+        {
+            var r = new Vector3[13];
+            for (int i = 0; i <= 12; i++)
+            {
+                float a = i * Mathf.PI / 6f;
+                r[i] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 1.65f;
+            }
+            return r;
+        }
         private readonly List<Site> _sites=new List<Site>();
+        private OutpostBodyCache[] _outpostCache=Array.Empty<OutpostBodyCache>();
         private ConfigEntry<float> _outpostGain;
         private float? _liveOutposts;
         private float OutpostGain => Mathf.Clamp(_liveOutposts??_outpostGain.Value,0,3);
@@ -66,12 +85,20 @@ namespace Radiance
                     GL.LoadProjectionMatrix(cam.projectionMatrix);
                     var bodies=_binding.Bodies;
                     if(bodies==null)return;
-                    for(int i=0;i<bodies.Length;i++){
-                        if(!bodies[i])continue;
-                        string code=bodies[i].bodyName.ToString();
-                        if(code=="ASH" || code=="TOS" || code=="N31")
-                            DrawWorld(cam,i,code,bodies[i].radius);
-                    }
+                    if(_outpostCache.Length<bodies.Length) Array.Resize(ref _outpostCache,bodies.Length);
+                    GL.Begin(GL.TRIANGLES);
+                    try {
+                        for(int i=0;i<bodies.Length;i++){
+                            var body=bodies[i];
+                            if(!body)continue;
+                            if(_outpostCache[i].body!=body) {
+                                _outpostCache[i]=new OutpostBodyCache { body=body, code=body.bodyName.ToString() };
+                            }
+                            string code=_outpostCache[i].code;
+                            if(code=="ASH" || code=="TOS" || code=="N31")
+                                DrawWorld(cam,i,code,body.radius);
+                        }
+                    } finally { GL.End(); }
                 } finally { GL.PopMatrix(); }
             } catch(Exception e) {
                 _pointFailed=true;
@@ -88,7 +115,13 @@ namespace Radiance
             if(remote) {
                 var disk=_planetLighting.DistantBody(code);
                 if(!disk || !disk.enabled || !disk.gameObject.activeInHierarchy || disk.forceRenderingOff) return;
-                var mf=disk.GetComponent<MeshFilter>();
+                MeshFilter mf;
+                if(_outpostCache[id].disk==disk && _outpostCache[id].mesh) mf=_outpostCache[id].mesh;
+                else {
+                    mf=disk.GetComponent<MeshFilter>();
+                    _outpostCache[id].disk=disk;
+                    _outpostCache[id].mesh=mf;
+                }
                 if(!mf || !mf.sharedMesh)return;
                 var bounds=mf.sharedMesh.bounds;
                 center=disk.transform.TransformPoint(bounds.center);
@@ -147,18 +180,14 @@ namespace Radiance
 
         private static void Point(Vector3 p,float pixel,float energy)
         {
-            GL.Begin(GL.TRIANGLES);
+            // Amber tint normalized to the original linear Rec. 709 luminance.
+            Color col=new Color(.87937544f*energy,.14070007f*energy,.01055251f*energy,0);
             for(int i=0;i<12;i++){
-                float a=i*Mathf.PI/6,b=(i+1)*Mathf.PI/6;
-                Vector3 u=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*pixel;
-                Vector3 v=new Vector3(Mathf.Cos(b),Mathf.Sin(b),0)*pixel;
-                // Amber tint normalized to the original linear Rec. 709 luminance.
-                GL.Color(new Color(.87937544f*energy,.14070007f*energy,.01055251f*energy,0));
+                GL.Color(col);
                 GL.Vertex(p);
                 GL.Color(Color.clear);
-                GL.Vertex(p+u*1.65f); GL.Vertex(p+v*1.65f);
+                GL.Vertex(p+Ring[i]*pixel); GL.Vertex(p+Ring[i+1]*pixel);
             }
-            GL.End();
         }
     }
 }
