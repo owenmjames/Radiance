@@ -120,20 +120,26 @@ namespace Radiance
                 if(status<0) throw new InvalidOperationException($"solar draw 0x{status:X8}");
                 var local=_far.transform.InverseTransformDirection(direction);
                 var proj=_far.projectionMatrix;
-                float aspect=_far.aspect;
+                // OpenXR's angular frustum and the eye texture can have different
+                // aspect ratios. Reconstruct rays with the former, address the
+                // post-process in image heights with the latter.
+                bool stereo=_vrRenderingEye>=0;
+                float aspect=stereo ? (float)_world.width/_world.height : _far.aspect;
+                float rayAspect=stereo ? proj.m11/proj.m00 : aspect;
                 float focal=.5f*proj.m11;
-                float sx=local.x*focal/Mathf.Max(1e-6f,local.z)-.5f*proj.m02*aspect;
+                float focalX=stereo ? .5f*proj.m00*aspect : focal;
+                float sx=local.x*focalX/Mathf.Max(1e-6f,local.z)-.5f*proj.m02*aspect;
                 float sy=local.y*focal/Mathf.Max(1e-6f,local.z)-.5f*proj.m12;
                 float power=Mathf.Max(0,_starIrradianceNow*_renderScale);
                 float peak=Mathf.Pow(power/(Mathf.PI*ratio*ratio),1f/2.2f);
                 var tint=_norenStar.StarTintGamma;
                 var cmd=_sunDraws[slot];
                 cmd.Clear();
-                if(local.z>0 && peak>0 && Mathf.Abs(sx)<.5f*aspect+ratio*(focal+aspect)
+                if(local.z>0 && peak>0 && Mathf.Abs(sx)<.5f*aspect+ratio*(focalX+aspect)
                     && Mathf.Abs(sy)<.5f+ratio*(focal+1)) {
                     _diskParams[0]=local.x; _diskParams[1]=local.y; _diskParams[2]=local.z; _diskParams[3]=ratio;
                     _diskParams[4]=tint.r*peak; _diskParams[5]=tint.g*peak; _diskParams[6]=tint.b*peak;
-                    _diskParams[8]=aspect; _diskParams[9]=focal; _diskParams[10]=proj.m02; _diskParams[11]=proj.m12; _diskParams[19]=204;
+                    _diskParams[8]=rayAspect; _diskParams[9]=focal; _diskParams[10]=proj.m02; _diskParams[11]=proj.m12; _diskParams[19]=204;
                     IssueOnce(cmd,_diskParams,_solarStates[slot]);
                     _far.AddCommandBuffer(SolarEvent,cmd);
                     _solarCamera=_far;

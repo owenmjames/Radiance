@@ -28,7 +28,7 @@ namespace Radiance
         private Func<int> _readEye;
         private Func<bool> _hasCockpit;
         private bool _previewActive, _previewReported;
-        private ConfigEntry<bool> _gradePreview;
+        private ConfigEntry<bool> _gradePreview, _overlapMirror;
 
         private Camera _vrRigParentFar, _vrMid, _vrNear;
         private Behaviour _vrNearGrade;
@@ -52,6 +52,8 @@ namespace Radiance
 
         private void BindVrHdrConfig()
         {
+            _overlapMirror = Config.Bind("VR", "OverlapMirrorDecision", true,
+                "Allow CockpitVR 0.5.12 to skip an unused desktop draw while the prior submission completes. Requires SkipMirroredDesktop or HalfRateOrbitPanel.");
             _gradePreview = Config.Bind("VR", "GradeExternalPreview", true,
                 "Use desktop HDR and white balance for the external view panel in VR.");
             _vrEnableHdr = Config.Bind("VR", "EnableHDR", true,
@@ -147,8 +149,47 @@ namespace Radiance
                 _harmony.Patch(AccessTools.Method(type, "PrepareMirror"),
                     postfix: new HarmonyMethod(typeof(RadiancePlugin), nameof(BeginPreview)));
                 Logger.LogInfo("VR external preview bridge installed.");
+                if (_overlapMirror.Value && _vrPlugin is BepInEx.BaseUnityPlugin vr &&
+                    vr.Info.Metadata.Version.ToString() == "0.5.12")
+                {
+                    try
+                    {
+                        _harmony.Patch(AccessTools.Method(type, "PrepareMirror"),
+                            transpiler: new HarmonyMethod(typeof(RadiancePlugin), nameof(OverlapMirrorDecision)));
+                        Logger.LogInfo("VR mirror planning overlaps the previous submission.");
+                    }
+                    catch (Exception e) { Logger.LogWarning("Keeping stock mirror scheduling: " + e.Message); }
+                }
             }
             catch (Exception e) { Logger.LogWarning("VR preview unavailable: " + e.Message); }
+        }
+
+        // PrepareMirror only parks Unity cameras. The previous GPU submission
+        // can still be pending at LateUpdate. StartFrame keeps its Busy check
+        // after the wait, and RenderLoop restores cameras before that check.
+        private static IEnumerable<CodeInstruction> OverlapMirrorDecision(
+            IEnumerable<CodeInstruction> instructions, MethodBase original)
+        {
+            var busy = AccessTools.Method(original.DeclaringType, "Busy", Type.EmptyTypes);
+            if (busy == null || !busy.IsStatic || busy.ReturnType != typeof(int))
+                throw new InvalidOperationException("Unknown CockpitVR busy flag");
+            int matches = 0;
+            foreach (var op in instructions)
+            {
+                yield return op;
+                if (!op.Calls(busy)) continue;
+                matches++;
+                yield return new CodeInstruction(OpCodes.Call,
+                    AccessTools.Method(typeof(RadiancePlugin), nameof(MirrorBusy)));
+            }
+            if (matches != 1) throw new InvalidOperationException("Unexpected mirror decision");
+        }
+
+        private static int MirrorBusy(int pending)
+        {
+            var p = _instance;
+            return pending != 0 && p && p.isActiveAndEnabled && p._enabled.Value &&
+                p._vrEnableHdr.Value && p._overlapMirror.Value && !p._vrHdrFault ? 0 : pending;
         }
 
         // MirrorPass decides whether to park the desktop cameras at the end of

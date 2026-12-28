@@ -359,10 +359,37 @@ namespace Radiance
         private IEnumerator LivePerf(int count)
         {
             var samples=new float[count];
-            for(int i=0;i<count;i++) { yield return null; samples[i]=Time.unscaledDeltaTime*1000; }
+            // Sample after all camera controllers have run, without altering
+            // physics, input or the camera transforms.
+            var end=new WaitForEndOfFrame();
+            yield return end;
+            var cam=_near;
+            var pos=cam ? cam.transform.position : Vector3.zero;
+            var rot=cam ? cam.transform.rotation : Quaternion.identity;
+            int moves=0, turns=0, fixedFrames=0, turnsBetweenTicks=0;
+            float tick=Time.fixedTime;
+            for(int i=0;i<count;i++)
+            {
+                yield return end;
+                samples[i]=Time.unscaledDeltaTime*1000;
+                bool advanced=Time.fixedTime!=tick;
+                tick=Time.fixedTime;
+                if(advanced) fixedFrames++;
+                if(!cam || cam!=_near || !DesktopOnly()) { cam=null; continue; }
+                var t=cam.transform;
+                var next=t.rotation;
+                if(!pos.Equals(t.position)) moves++;
+                if(!rot.Equals(next))
+                {
+                    turns++;
+                    if(!advanced) turnsBetweenTicks++;
+                }
+                pos=t.position;
+                rot=next;
+            }
             Array.Sort(samples);
             float sum=0; foreach(float v in samples) sum+=v;
-            Reply(FormattableString.Invariant($"OK frames={count} mean_ms={sum/count:F3} median_ms={samples[count/2]:F3} p95_ms={samples[(count*95-1)/100]:F3}"));
+            Reply(FormattableString.Invariant($"OK frames={count} mean_ms={sum/count:F3} median_ms={samples[count/2]:F3} p95_ms={samples[(count*95-1)/100]:F3} fixed_ms={Time.fixedDeltaTime*1000:F3} physics_frames={fixedFrames} cameraValid={cam!=null} moved={moves} rotated={turns} rotated_between_ticks={turnsBetweenTicks}"));
         }
     }
 }
