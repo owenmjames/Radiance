@@ -106,7 +106,7 @@ static HRESULT pyramid(UINT w,UINT h,UINT shift,UINT count,Chain **out) {
     *out=c;
     return S_OK;
 }
-static HRESULT draw(ID3D11Texture2D *tex,ID3D11Device *device,UINT options,const float *sun,ID3D11ShaderResourceView **src,ID3D11RenderTargetView **dst) {
+static HRESULT draw(ID3D11Texture2D *tex,ID3D11Texture2D *output,ID3D11Device *device,UINT options,const float *sun,ID3D11ShaderResourceView **src,ID3D11RenderTargetView **dst) {
     if(ctx.device!=device) { cleanup(); TRY(init(device)); }
     D3D11_TEXTURE2D_DESC td;
     ID3D11Texture2D_GetDesc(tex,&td);
@@ -119,10 +119,16 @@ static HRESULT draw(ID3D11Texture2D *tex,ID3D11Device *device,UINT options,const
     sd.Texture2D.MipLevels=1;
     D3D11_RENDER_TARGET_VIEW_DESC rd={.Format=sd.Format,.ViewDimension=D3D11_RTV_DIMENSION_TEXTURE2D};
     TRY(ID3D11Device_CreateShaderResourceView(device,(ID3D11Resource*)tex,&sd,src));
-    TRY(ID3D11Device_CreateRenderTargetView(device,(ID3D11Resource*)tex,&rd,dst));
+    if(output) {
+        D3D11_TEXTURE2D_DESC out;
+        ID3D11Texture2D_GetDesc(output,&out);
+        if(output==tex || out.Width!=td.Width || out.Height!=td.Height ||
+           out.SampleDesc.Count!=1 || out.ArraySize!=1 || !(options&(1<<28))) return E_INVALIDARG;
+    }
+    TRY(ID3D11Device_CreateRenderTargetView(device,(ID3D11Resource*)(output?output:tex),&rd,dst));
     int hdr=options&(1<<28);
     Image *scratch=&chain->scratch;
-    if(hdr && !scratch->texture) {
+    if(hdr && !output && !scratch->texture) {
         D3D11_TEXTURE2D_DESC work={.Width=td.Width,.Height=td.Height,.MipLevels=1,.ArraySize=1,
             .Format=sd.Format,.SampleDesc={1,0},.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_RENDER_TARGET};
         TRY(ID3D11Device_CreateTexture2D(device,&work,NULL,&scratch->texture));
@@ -155,7 +161,7 @@ static HRESULT draw(ID3D11Texture2D *tex,ID3D11Device *device,UINT options,const
         UINT level=up?2*count-1-i:i;
         Image *input=up?&chain->levels[level]:(i?&chain->levels[i-1]:NULL);
         Image *p=final?NULL:&chain->levels[up?level-1:level];
-        ID3D11RenderTargetView *target=p?p->rtv:hdr?scratch->rtv:*dst;
+        ID3D11RenderTargetView *target=p?p->rtv:(hdr && !output)?scratch->rtv:*dst;
         D3D11_VIEWPORT vp={0,0,(float)(p?p->w:td.Width),(float)(p?p->h:td.Height),0,1};
         ID3D11DeviceContext_RSSetViewports(dc,1,&vp);
         // The first ascent writes the texture sampled on the last descent.
@@ -187,7 +193,7 @@ static HRESULT draw(ID3D11Texture2D *tex,ID3D11Device *device,UINT options,const
         }
         ID3D11DeviceContext_Draw(dc,3,0);
     }
-    if(hdr) {
+    if(hdr && !output) {
         ID3D11ShaderResourceView *nullView=NULL;
         ID3D11DeviceContext_PSSetShaderResources(dc,1,1,&nullView);
         ID3D11DeviceContext_OMSetRenderTargets(dc,0,NULL,NULL);
@@ -206,16 +212,25 @@ API void ReleaseBloom(ID3D11Texture2D *tex) { ID3D11Texture2D_Release(tex); }
 API LONG BloomStatus(void) {return __atomic_load_n(&failure,__ATOMIC_ACQUIRE);}
 // Packet lifetime follows the queued Unity render event, including the
 // texture reference. Never read sun coordinates from a later game frame.
-typedef struct { ID3D11Texture2D *image; float sun[8]; } SolarFrame;
-API SolarFrame *SolarQueue(ID3D11Texture2D *tex,const float *sun) {
+typedef struct { ID3D11Texture2D *image,*output; int hasSun; float sun[8]; } SolarFrame;
+// Both Unity targets remain alive until the render thread finishes the packet.
+API SolarFrame *SceneQueue(ID3D11Texture2D *tex,ID3D11Texture2D *output,const float *sun) {
+    if(!tex || tex==output) return NULL;
     SolarFrame *p=HeapAlloc(GetProcessHeap(),0,sizeof *p);
     if(p) {
         RetainBloom(tex); p->image=tex;
-        for(int i=0;i<8;i++) p->sun[i]=sun[i];
+        if(output) RetainBloom(output);
+        p->output=output;
+        p->hasSun=sun!=NULL;
+        if(sun) for(int i=0;i<8;i++) p->sun[i]=sun[i];
     }
     return p;
 }
+API SolarFrame *SolarQueue(ID3D11Texture2D *tex,const float *sun) {
+    return SceneQueue(tex,NULL,sun);
+}
 API void SolarCancel(SolarFrame *p) {
+    if(p->output) ReleaseBloom(p->output);
     ReleaseBloom(p->image);
     HeapFree(GetProcessHeap(),0,p);
 }
@@ -228,7 +243,7 @@ static void render(int options,ID3D11Texture2D *tex) {
         ID3D11ShaderResourceView *src=NULL;
         ID3D11RenderTargetView *dst=NULL;
         ID3D11Texture2D_GetDevice(tex,&device);
-        HRESULT hr=draw(tex,device,options,packet?packet->sun:NULL,&src,&dst);
+        HRESULT hr=draw(tex,packet?packet->output:NULL,device,options,packet && packet->hasSun?packet->sun:NULL,&src,&dst);
         DROP(src); DROP(dst); DROP(device);
         if(FAILED(hr)) {cleanup();__atomic_store_n(&failure,hr,__ATOMIC_RELEASE);}
         else if (!BloomStatus()) __atomic_store_n(&failure,1,__ATOMIC_RELEASE);

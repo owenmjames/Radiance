@@ -63,6 +63,7 @@ namespace Radiance
             new Dictionary<string, AirState>()
         };
         private Dictionary<string, AirState> _airStates => _airStateSlots[_targetSlot];
+        private readonly List<Renderer> _forgeSkyRenderers = new List<Renderer>(8);
         private readonly List<AirState> _queuedAir = new List<AirState>(4);
         private AirState _localAir;
 
@@ -559,9 +560,11 @@ namespace Radiance
                     }
                     // On PlanetForge worlds (e.g. Telios), SgtSkyModel draws the stock
                     // olive-green sky dome independently of hc.atmoFromGround/Space.
-                    if (!s.ProxyAir && _binding.ForgeSky)
+                    var forgeSky = s.ProxyAir ? null : _binding.ForgeSky;
+                    if (forgeSky)
                     {
-                        foreach (var r in _binding.ForgeSky.GetComponentsInChildren<Renderer>(true))
+                        forgeSky.GetComponentsInChildren(true, _forgeSkyRenderers);
+                        foreach (var r in _forgeSkyRenderers)
                         {
                             if (r && !r.forceRenderingOff)
                             {

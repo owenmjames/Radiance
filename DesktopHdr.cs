@@ -285,7 +285,7 @@ namespace Radiance
                     Logger.LogInfo($"Desktop HDR Far + Mid {_world.graphicsFormat} {w}x{h}, Near grade {_sceneGrade.GetType().Name}");
                     _nextSample=0;
                 }
-                _captureHdr=!preview && Time.unscaledTime>=_nextSample;
+                _captureHdr=!preview && (_showOverlay.Value || _holdGain) && Time.unscaledTime>=_nextSample;
                 if(_captureHdr) _nextSample=Time.unscaledTime+12;
                 _farHdr=_far.allowHDR; _midHdr=_mid.allowHDR; _nearHdr=_near.allowHDR;
                 _desktop=this;

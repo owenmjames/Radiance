@@ -4,6 +4,7 @@ int _fltused;
 #include <stdio.h>
 #include "bytecode.h"
 __declspec(dllimport) HRESULT OrbitReload(void*,const unsigned char*,int);
+__declspec(dllimport) void *SceneQueue(ID3D11Texture2D*,ID3D11Texture2D*,const float*);
 __declspec(dllimport) void *SolarQueue(ID3D11Texture2D*,const float*);
 __declspec(dllimport) void RetainBloom(ID3D11Texture2D*);
 __declspec(dllimport) LONG BloomStatus(void);
@@ -22,6 +23,26 @@ __declspec(dllimport) void AirDiscard(UINT_PTR);
 __declspec(dllimport) void *AirOnceCallback(void);
 static Half pixels[512][512][4];
 #define SAMPLE(x,y,ch) ((Half*)((char*)m.pData+(y)*m.RowPitch))[4*(x)+(ch)]
+// Compare every channel against the original in-place composite.
+static void compareHDR(ID3D11DeviceContext *dc, ID3D11Texture2D *input,
+    ID3D11Texture2D *output, ID3D11Texture2D *a, ID3D11Texture2D *b, int flags, float *sun) {
+    void (*render)(int,void*)=BloomCallback();
+    void *packet=SceneQueue(input,output,sun);
+    if(!packet) ExitProcess(96);
+    render(flags|(1<<29),packet);
+    if(sun) render(flags|(1<<29),SolarQueue(input,sun));
+    else { RetainBloom(input); render(flags,input); }
+    if(BloomStatus()!=1) ExitProcess(97);
+    ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)a,(ID3D11Resource*)input);
+    ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)b,(ID3D11Resource*)output);
+    D3D11_MAPPED_SUBRESOURCE m,n;
+    CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)a,0,D3D11_MAP_READ,0,&m));
+    CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)b,0,D3D11_MAP_READ,0,&n));
+    for(int y=0;y<512;y++) for(int x=0;x<4096;x++)
+        if(((char*)m.pData)[y*m.RowPitch+x]!=((char*)n.pData)[y*n.RowPitch+x]) ExitProcess(98);
+    ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)a,0);
+    ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)b,0);
+}
 void mainCRTStartup(void) {
     ID3D11Device *device=NULL;
     ID3D11DeviceContext *dc=NULL;
@@ -30,8 +51,11 @@ void mainCRTStartup(void) {
         .SampleDesc={1,0},.Usage=D3D11_USAGE_DEFAULT,.BindFlags=D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_RENDER_TARGET};
     ID3D11Texture2D *tex,*staging;
     CHECK(ID3D11Device_CreateTexture2D(device,&td,NULL,&tex));
+    ID3D11Texture2D *direct,*readback;
+    CHECK(ID3D11Device_CreateTexture2D(device,&td,NULL,&direct));
     td.Format=DXGI_FORMAT_R16G16B16A16_FLOAT; td.BindFlags=0;td.Usage=D3D11_USAGE_STAGING;td.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
     CHECK(ID3D11Device_CreateTexture2D(device,&td,NULL,&staging));
+    CHECK(ID3D11Device_CreateTexture2D(device,&td,NULL,&readback));
     void (*render)(int,ID3D11Texture2D*)=BloomCallback();
     FILE *file=fopen("motion.bin","wb");
     if (!file) ExitProcess(9);
@@ -86,8 +110,7 @@ void mainCRTStartup(void) {
         pixels[32][32][1]=0x2e00;
         pixels[32][32][2]=0x3000;
         ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
-        RetainBloom(tex);
-        render(184|(46<<8)|((glow*140)<<16)|(1<<24)|(3<<26)|(1<<28),tex);
+        compareHDR(dc,tex,direct,staging,readback,184|(46<<8)|((glow*140)<<16)|(1<<24)|(3<<26)|(1<<28),NULL);
         ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
         D3D11_MAPPED_SUBRESOURCE m;
         CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
@@ -112,9 +135,7 @@ void mainCRTStartup(void) {
         }
         ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
         float params[8]={0,0,24.f/512,10,1,1,1,1};
-        void *pkt=SolarQueue(tex,params);
-        if(!pkt) ExitProcess(91);
-        render((1<<28)|(1<<29)|(1<<24)|(1<<26),(ID3D11Texture2D*)pkt);
+        compareHDR(dc,tex,direct,staging,readback,(1<<28)|(1<<24)|(1<<26),params);
         ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
         D3D11_MAPPED_SUBRESOURCE m;
         CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
@@ -125,6 +146,9 @@ void mainCRTStartup(void) {
         if(k==1) partial=red;
         ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
     }
+    ID3D11Texture2D_Release(direct);
+    ID3D11Texture2D_Release(readback);
+    printf("Direct HDR matched all six reference buffers byte for byte\n");
     D3D11_TEXTURE2D_DESC dz={.Width=512,.Height=512,.MipLevels=1,.ArraySize=1,
         .Format=DXGI_FORMAT_R24G8_TYPELESS,.SampleDesc={1,0},.Usage=D3D11_USAGE_DEFAULT,
         .BindFlags=D3D11_BIND_DEPTH_STENCIL};

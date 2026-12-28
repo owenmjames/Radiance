@@ -20,8 +20,8 @@ namespace Radiance
 
         internal sealed class Slot
         {
-            internal RenderTexture image;
-            internal IntPtr pointer;
+            internal RenderTexture image, input;
+            internal IntPtr pointer, inputPointer;
             internal long last;
         }
         internal struct Pass
@@ -101,7 +101,9 @@ namespace Radiance
                 if (!chosen.image || chosen.image.width!=w || chosen.image.height!=h || !chosen.image.IsCreated())
                 {
                     if (chosen.image) UnityEngine.Object.Destroy(chosen.image);
-                    chosen.pointer=IntPtr.Zero;
+                    if (chosen.input) UnityEngine.Object.Destroy(chosen.input);
+                    chosen.input=null;
+                    chosen.inputPointer=chosen.pointer=IntPtr.Zero;
                     chosen.image=new RenderTexture(w,h,0,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear)
                     {
                         hideFlags=HideFlags.HideAndDontSave, name="Radiance graded frame",
@@ -122,7 +124,7 @@ namespace Radiance
             try { Submit(pass,intensity,threshold,knee,downsample,blur,false); }
             finally { if(pass.slot!=null) Graphics.Blit(pass.slot.image,pass.destination); }
         }
-        [DllImport("RadianceBloom")] static extern IntPtr SolarQueue(IntPtr image,float[] parameters);
+        [DllImport("RadianceBloom")] static extern IntPtr SceneQueue(IntPtr input,IntPtr output,float[] parameters);
         [DllImport("RadianceBloom")] static extern void SolarCancel(IntPtr packet);
         internal Pass PrepareScene(ref RenderTexture source, RenderTexture destination,
             float intensity,float threshold,float knee,int downsample,int blur,float[] solar)
@@ -131,7 +133,19 @@ namespace Radiance
             if(pass.slot==null) return default;
             var saved=RenderTexture.active;
             try {
-                Graphics.Blit(source,destination);
+                // Stable input avoids a native texture lookup on Unity's rotating
+                // temporary buffers. Composite straight into the grader's target.
+                var slot=pass.slot;
+                if (!slot.input || !slot.input.IsCreated())
+                {
+                    if (slot.input) UnityEngine.Object.Destroy(slot.input);
+                    slot.input=new RenderTexture(destination.descriptor) {
+                        hideFlags=HideFlags.HideAndDontSave, name="Radiance HDR input"
+                    };
+                    if (!slot.input.Create()) throw new InvalidOperationException("HDR input unavailable");
+                    slot.inputPointer=slot.input.GetNativeTexturePtr();
+                }
+                Graphics.Blit(source,slot.input);
                 Submit(pass,intensity,threshold,knee,downsample,blur,true,solar);
                 if(failed) return default;
                 pass.original=source;
@@ -153,8 +167,8 @@ namespace Radiance
                     (QualitySettings.activeColorSpace==ColorSpace.Gamma ? 1<<24 : 0) |
                     (Mathf.Clamp(downsample,1,2)-1)<<25 | (Mathf.Clamp(blur,3,6)-3)<<26;
                 commands.Clear();
-                if(solar!=null) {
-                    var packet=SolarQueue(s.pointer,solar);
+                if(hdr) {
+                    var packet=SceneQueue(s.inputPointer,s.pointer,solar);
                     if(packet==IntPtr.Zero) throw new OutOfMemoryException();
                     try {
                         commands.IssuePluginEventAndData(callback,options | (1<<28) | (1<<29),packet);
@@ -162,7 +176,7 @@ namespace Radiance
                     } catch { SolarCancel(packet); throw; }
                     return;
                 }
-                commands.IssuePluginEventAndData(callback,options | (hdr ? 1<<28 : 0),s.pointer);
+                commands.IssuePluginEventAndData(callback,options,s.pointer);
                 RetainBloom(s.pointer);
                 try { Graphics.ExecuteCommandBuffer(commands); }
                 catch { ReleaseBloom(s.pointer); throw; }
@@ -184,7 +198,11 @@ namespace Radiance
                 commands.Release();
                 commands=null;
             }
-            foreach (var s in slots) if (s.image) UnityEngine.Object.Destroy(s.image);
+            foreach (var s in slots)
+            {
+                if (s.image) UnityEngine.Object.Destroy(s.image);
+                if (s.input) UnityEngine.Object.Destroy(s.input);
+            }
         }
     }
 }
