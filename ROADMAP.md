@@ -4,11 +4,12 @@ Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon oc
 
 ## Current focus · desktop release preparation
 
-The candidate under review is 0.52.11 at `1b67b95` on `feat/vr-hdr-parity`. The public main branch is still at `b83b61a`. Keep the desktop package independent of OpenXR and Survey. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
+The candidate under review is [0.52.12](docs/release-audit.md) on `feat/vr-hdr-parity`. The public main branch is still at `b83b61a`. Keep the desktop package independent of OpenXR and Survey. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
 
-- [x] Build from a clean Git export with config sync disabled. Run the four Python checks and round-trip the seven desktop files through a local ZIP.
+- [x] Build from a clean Git export with config sync disabled. Run the Python checks and round-trip the seven desktop files through a local ZIP.
+- [ ] Repeat the N31 twilight station approach in desktop and VR. Verify sky probe ownership, then isolate sky fill, reflected light and station lights.
 - [ ] Profile desktop frame times in stable orbit and during descent. Time the 10 s planet, 5 s atmosphere and 1 s air-rush searches separately. The periodic spikes were observed in VR and their cause is unconfirmed.
-- [ ] Resolve the [native regression failures](docs/vr-pacing.md#regression-notes). Check the current LUT generator and lunar rim shader against the fixtures before changing expected values. The optics-only pass covers a subset.
+- [ ] Resolve the [native regression failures](docs/release-audit.md#regression-status). Check the current LUT generator and lunar rim shader against the fixtures before changing expected values. The optics-only pass covers a subset.
 - [ ] Run a clean desktop flight without OpenXR, the compatibility adapter or Survey. Check new and existing configs, HDR and HUD handoff, cockpit and exterior exposure, N31 dusk and night, Ashir terrain and limb, and Telios descent. Compare against matched captures.
 - [ ] Review the candidate diff against main, document known limitations, then repeat the package checks on the final commit before tagging.
 

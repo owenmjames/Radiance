@@ -7,7 +7,9 @@ namespace Radiance
     {
         internal static float Luminance(Color c) => .2126f*c.r+.7152f*c.g+.0722f*c.b;
 
-        // tools/compute_n31_profile.py, integrated directly from M3.2V 3350 K
+        // Frozen pre-0.52.12 profile from tools/compute_n31_profile.py.
+        // Compare the corrected offline sampler to captures before updating.
+        // Integrated from M3.2V 3350 K
         // Bruneton/N31.bin + N31Sky.bin (albedo=(0.345, 0.156, 0.072),
         // star=(1.542, 1.000, 0.433)). Each row starts with the integrated
         // disk, then annuli from limb to centre in steps of 0.2 in outgoing

@@ -10,6 +10,10 @@ class PlanetFluxTest
     static void Main()
     {
         const double d=StellarDisk.ReferenceDistance;
+        double radius=StellarDisk.Radius(3350);
+        Check(2*Math.Asin(radius/d)*180/Math.PI,1.58197641);
+        Check(StellarDisk.Sigma*Math.Pow(3350,4)*Math.Pow(radius/d,2),1361);
+        Check(StellarDisk.Radius(0),0);
         Check(PlanetFlux.Signal(1,d,100,1,100,1),2.0/3);
         Check(PlanetFlux.Signal(0,d,100,1,100,1),2/(3*Math.PI));
         Check(PlanetFlux.Signal(-1,d,100,1,100,1),0);

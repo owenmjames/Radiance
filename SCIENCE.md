@@ -5,6 +5,8 @@ radiometrically consistent model where every visual effect follows a stated
 physical mechanism—and where artistic approximations are explicitly labeled as
 such.
 
+See the [0.52.12 release audit](docs/release-audit.md) for independent numerical checks, calibration limits and pending flight comparisons.
+
 ## Guiding Principles
 
 1. **One light budget, linear compositing.** Combine direct sunlight,
@@ -35,7 +37,7 @@ such.
   `CelestialBodyProperties_*`) places all seven planets between `0.048 AU` and
   `0.245 AU` (well inside Mercury's `0.39 AU`), with N31 at `15.8602 M km`
   (`0.10602 AU`). Stock Kepler periods imply `M_star = 1.0014 M☉` (hardcoded
-  `1.9883774e30 kg` in `xs`), which at `0.10602 AU` would bombard N31 with
+  `1.9883774e30 kg` in `xs`), which, assuming solar luminosity, would give N31
   `89×` Earth's sunlight (`121 kW/m²`). Setting N31 to **`1.00 S⊕`
   (`1,361 W/m²`)** fixes the luminosity. We model Noren as an **M3.2V red dwarf**.
   - **Luminosity:** `L = (0.10602)² L☉ = 0.01124 L☉` (`4.30 × 10²⁴ W`)
@@ -212,11 +214,10 @@ such.
     coherent backscatter (`0.33`, 0.65°), stronger Lommel–Seeliger center-to-limb
     flattening (`0.65`), zero stock specular spot, `0.62×` linear diffuse
     reflectance scale. Measured 80-radius rise of `+50.2%` at 0° (`1.46×` vs
-    10°), matching Clementine's `>40%` lunar surge from 4° to 0°.
+    10°). This phase interval differs from a 4° to 0° comparison.
   - **Telios (thin-atmosphere Mars analogue):** Softer opposition lobes (`0.17`,
-    5.0° and `0.08`, 1.1°), gentler Lommel–Seeliger factor (`0.35`), retains
-    `8%` of stock specular color pending dedicated thin-atmosphere Bruneton
-    profile. Measured `+20.5%` at 80 radii (`+13.8%` at 15 radii) with smooth
+    5.0° and `0.08`, 1.1°), gentler Lommel–Seeliger factor (`0.35`) and zero stock
+    globe specular by default with the Telios Bruneton profile. Measured `+20.5%` at 80 radii (`+13.8%` at 15 radii) with smooth
     center-to-limb darkening and zero clipping.
   - **Known limitation (broad phase slope):** Beyond `15°–30°`, both bodies rely
     on the stock Lambertian falloff plus Lommel–Seeliger without a broader
@@ -317,10 +318,10 @@ such.
     Phase uses the receiver centre. Distance and incidence use the surface
     point. The model assumes parallel sunlight, a small apparent source and
     no eclipse of the reflector. Daytime game tints are normalized by luminance.
-  - **N31 colour (0.50.2).** Seven fixed-exposure desktop captures replace
-    the previous hand-selected blue. The profile represents apparent in-game
-    colour, including the desktop grade. It is a static calibration, so it
-    does not follow weather, surface rotation or a custom colour grade.
+  - **N31 colour.** The shipping profile is a frozen analytical estimate
+    from the 3350 K tables. The corrected offline calculation awaits a
+    matched capture comparison. The earlier 0.50.2 measurements below
+    include the desktop grade and serve as historical references.
     To measure again, use a clean N31 view at 2560×1440 with the disk centred
     and 334 pixels in radius. Hold render scale at 0.004 and set `bounce off`.
     Use `goto N31 0 noon 14100 0 -90` for `full.png`. Repeat at longitude
@@ -334,11 +335,11 @@ such.
     `1.126/0.951/1.112` at 125° (previously `1.247/0.933/0.933` and
     `0.972/0.982/1.263` on the Earth G2V LUT). Low-altitude surface hues in
     `ReflectedColour.BodyGround` replace the game's inert `vb` placeholder
-    (`(1.000, 0.66, 0.23)` on all three bodies): `N31 = (1.000, 0.663, 0.617)`,
-    `ASH = (1.000, 0.804, 0.557)`, `TOS = (1.000, 0.928, 0.709)`. Hull lighting
+    (`(1.000, 0.66, 0.23)` on all three bodies): `N31 = (1.000, 0.702, 0.493)`,
+    `ASH = (1.000, 0.804, 0.557)`, `TOS = (1.000, 0.718, 0.429)`. Hull lighting
     samples five annuli at each phase. Other worlds use the integrated disk.
     Colour blends from `N31Ground` over the first 100 km. Beyond 125° the last
-    measured hue is held while the Lambert phase function continues to zero.
+    profile hue is held while the Lambert phase function continues to zero.
   - **Terrain and globes.** Local materials receive a scalar at the point below
     the observer. On opaque orbital N31, both moon globes and depth-matched
     Ashir tiles, the shader replaces this contribution with directional RGB

@@ -14,7 +14,7 @@ R = 6360.0
 T = 6460.0
 H2 = (T - R) * (T + R)
 H = math.sqrt(H2)
-MU_S_MIN = -0.2
+MU_S_MIN = -0.5  # cos(120 deg), as in generate.cpp and Bloom.hlsl
 
 
 def load_tables(directory: Path):
@@ -79,10 +79,11 @@ def scattering_top(sc, mu_view, mu_s, nu, ground=True):
         d = -p - np.sqrt(np.maximum(0.0, p * p - H2))
         d_min = T - R
         d_max = H
-        u_mu = 0.5 - 0.5 * (d_max - d) / np.maximum(d_max - d_min, 1e-6)
+        # The two halves of the 128-row axis each have 64 sample centres.
+        u_mu = (63 - 63 * (d - d_min) / (d_max - d_min)) / 127
     else:
-        d = -p + np.sqrt(np.maximum(0.0, p * p))
-        u_mu = 0.5 + 0.5 * d / (2.0 * H)
+        d = -p + np.abs(p)
+        u_mu = (64 + 63 * d / (2 * H)) / 127
     # Bruneton u_mu_s mapping
     d_s = np.sqrt(np.maximum(0.0, R * R * (mu_s * mu_s - 1.0) + T * T)) - R * mu_s
     d_s_min = T - R
@@ -92,13 +93,13 @@ def scattering_top(sc, mu_view, mu_s, nu, ground=True):
     A = (D - d_s_min) / np.maximum(d_s_max - d_s_min, 1e-6)
     u_ms = np.maximum(1.0 - a / A, 0.0) / (1.0 + a)
     u_nu = 0.5 * (nu + 1.0)
-    # Texture layout: (nu_slices*8 = 32? -> 32=nu_r? Actually Bruneton packs u_nu*8 + u_mu_s in x=256!)
-    n_nu = 8
-    tx = u_nu * (n_nu - 1)
+    # Each nu slice has exactly 32 texels. trilerp3d scales by 255.
+    tx = np.clip(u_nu, 0, 1) * 7
     idx = np.floor(tx).astype(int)
     frac = (tx - idx)[..., None]
-    u0 = (idx + np.clip(u_ms, 0.0, 1.0)) / n_nu
-    u1 = (np.minimum(idx + 1, n_nu - 1) + np.clip(u_ms, 0.0, 1.0)) / n_nu
+    column = 31 * np.clip(u_ms, 0, 1)
+    u0 = (32 * idx + column) / 255
+    u1 = (32 * np.minimum(idx + 1, 7) + column) / 255
     s0 = trilerp3d(sc, u0, u_mu, 1.0)
     s1 = trilerp3d(sc, u1, u_mu, 1.0)
     return s0 * (1 - frac) + s1 * frac
@@ -117,28 +118,24 @@ def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.7
     albedo = np.array(albedo_rgb, dtype=np.float64)
     star = np.array(star_rgb, dtype=np.float64)
 
-    # Sample the unit sphere facing observer at distance 20400 km (same geometry as n31_colour.py)
+    # Midpoint quadrature in solid angle at the observer. Intersect
+    # the same ray with each sphere, using its own normal for each LUT.
     dist = 20400.0
-    n_grid = 240
-    ys, xs = np.mgrid[-1:1:n_grid*1j, -1:1:n_grid*1j]
-    rho = np.hypot(xs, ys)
-    mask = rho < 0.995
-    # Sphere normal toward observer (+Z)
-    nx = xs[mask]
-    ny = ys[mask]
-    nz = np.sqrt(np.maximum(0.0, 1.0 - nx * nx - ny * ny))
-    mu_view = nz  # outgoing cosine at surface
+    radial, azimuth = np.mgrid[0:240, 0:240].reshape(2, -1)
+    cap = 1 - math.sqrt(1 - (R / dist) ** 2)
+    dz = -1 + (radial + 0.5) * cap / 240
+    phi = (azimuth + 0.5) * (2 * math.pi / 240)
+    sin_theta = np.sqrt(1 - dz * dz)
+    dx = sin_theta * np.cos(phi)
+    impact = dist * sin_theta
+    def intersect(radius):
+        chord = np.sqrt(radius * radius - impact * impact)
+        distance = -dist * dz - chord
+        # The star lies in the xz plane, so no y component is needed.
+        return dx * distance / radius, (dist + dz * distance) / radius, chord / radius
 
-    # Ray direction from observer (0,0,dist) to surface point (R*nx, R*ny, R*nz)
-    dx = R * nx
-    dy = R * ny
-    dz = R * nz - dist
-    dlen = np.sqrt(dx * dx + dy * dy + dz * dz)
-    dx, dy, dz = dx / dlen, dy / dlen, dz / dlen
-
-    # Viewing angle at top of atmosphere along ray
-    mu_top = dz * nz + dx * nx + dy * ny  # approx -dot(dir, n) at sphere
-    mu_top = -np.clip(dx * nx + dy * ny + dz * nz, 0.01, 1.0)
+    nx, nz, mu_view = intersect(R)
+    top_x, top_z, mu_top = intersect(T)
 
     # Ground transmittance toward observer
     tr_view = transmittance_to_space(tr, R, mu_view)
@@ -150,9 +147,9 @@ def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.7
     rows = []
     for phase_deg in (0, 45, 90, 125):
         ph = math.radians(phase_deg)
-        sx, sy, sz = math.sin(ph), 0.0, math.cos(ph)
-        mu_s = np.clip(nx * sx + ny * sy + nz * sz, -1.0, 1.0)
-        nu = np.clip(dx * sx + dy * sy + dz * sz, -1.0, 1.0)
+        sx, sz = math.sin(ph), math.cos(ph)
+        mu_s = np.clip(nx * sx + nz * sz, -1.0, 1.0)
+        nu = np.clip(dx * sx + dz * sz, -1.0, 1.0)
 
         # Direct sunlight at surface (transmittance * max(0, mu_s))
         tr_sun = transmittance_to_space(tr, R, np.maximum(mu_s, 0.0))
@@ -165,7 +162,8 @@ def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.7
         ground_rad = (albedo / math.pi) * (direct + indirect)
 
         # Atmospheric in-scattering from TOA to surface
-        s_raw = scattering_top(sc, -mu_view, mu_s, nu, ground=True)
+        ms_top = np.clip(top_x * sx + top_z * sz, -1.0, 1.0)
+        s_raw = scattering_top(sc, -mu_top, ms_top, nu)
         ray_phase = 0.0596831037 * (1.0 + nu * nu)
         mie_phase = ray_phase * 2.0 * (1.0 - g_mie * g_mie) / (
             (2.0 + g_mie * g_mie) * np.maximum(1.0 + g_mie * g_mie - 2.0 * g_mie * nu, 0.04) ** 1.5
@@ -174,15 +172,13 @@ def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.7
         scat = np.maximum(0.0, s_raw[..., :3] * ray_phase[..., None] + mie * mie_phase[..., None])
 
         radiance = ground_rad * tr_view + scat
-        # Keep lit pixels in weighted mean (same as orbital disk integration)
-        weights = np.ones_like(mu_view)
         row = []
         for lo, hi in [(0, 1), (0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.0)]:
             m = (mu_view >= lo) & (mu_view < hi)
             if not np.any(m):
                 row.append(row[-1] if row else np.array([1.0, 1.0, 1.0]))
             else:
-                avg = np.average(radiance[m], axis=0, weights=weights[m])
+                avg = radiance[m].mean(axis=0)
                 row.append(to_gamma_norm(avg))
         rows.append((phase_deg, row))
     return rows
