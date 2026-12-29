@@ -132,7 +132,8 @@ namespace Radiance
             Vector3 eye=cam.transform.position;
             Vector3 offset=(center-eye)/scale;
             float altitude=(offset.magnitude-radius)*.001f;
-            float focal=.5f*cam.pixelHeight*cam.projectionMatrix.m11;
+            var projection=cam.projectionMatrix;
+            float focal=.5f*cam.pixelHeight*projection.m11;
             float pixels=focal*radius/Mathf.Max(radius,offset.magnitude);
             float gain=OutpostGain*Mathf.InverseLerp(8,60,pixels);
             if(gain<=0)return;
@@ -150,10 +151,12 @@ namespace Radiance
                 }
             }
             var view=cam.worldToCameraMatrix;
+            float near=cam.nearClipPlane,far=cam.farClipPlane;
+            var starDir=_model.StarDir;
             foreach(var site in _sites) {
                 if(site.code!=code) continue;
                 Vector3 n=rotation*site.normal;
-                float night=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.01745f,-.15643f,Vector3.Dot(n,_model.StarDir)));
+                float night=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.01745f,-.15643f,Vector3.Dot(n,starDir)));
                 if(night<=0)continue;
                 Vector3 delta=offset+n*(remote?radius:site.radius);
                 float km=delta.magnitude*.001f;
@@ -170,8 +173,8 @@ namespace Radiance
                 Vector3 p=view.MultiplyVector(delta*scale);
                 // Small depth bias toward the eye, preserving screen position.
                 p*=1-Mathf.Min(.008f,(remote?radius*.003f:80)/(km*1000));
-                if(-p.z<=cam.nearClipPlane || -p.z>=cam.farClipPlane)continue;
-                Vector4 clip=cam.projectionMatrix*new Vector4(p.x,p.y,p.z,1f);
+                if(-p.z<=near || -p.z>=far)continue;
+                Vector4 clip=projection*new Vector4(p.x,p.y,p.z,1f);
                 if(clip.w<=0f || Mathf.Abs(clip.x)>clip.w || Mathf.Abs(clip.y)>clip.w)continue;
                 Point(p,-p.z/focal,energy);
                 _submittedLights++;

@@ -13,6 +13,10 @@ typedef struct {
 } Image;
 typedef struct {
     Image levels[6],scratch;
+    // Render thread only. The views retain the resources used as identity keys.
+    ID3D11Texture2D *inputKey,*outputKey;
+    ID3D11ShaderResourceView *inputView;
+    ID3D11RenderTargetView *outputView;
     UINT w,h,shift,count;
     unsigned last;
 } Chain;
@@ -27,9 +31,8 @@ typedef struct {
     ID3D11BlendState *add,*merge;
     Chain chains[3];
     unsigned frame;
-    float wb[4];
 } Context;
-static Context ctx = {.wb = {1.f, 1.f, 1.f, 0.f}};
+static Context ctx;
 static float pendingWb[4] = {1.f, 1.f, 1.f, 0.f};
 static LONG failure;
 API void SetWhiteBalance(float r, float g, float b) {
@@ -40,6 +43,7 @@ static void releaseChain(Chain *chain) {
         Image *p=&chain->levels[i];
         DROP(p->srv); DROP(p->rtv); DROP(p->texture);
     }
+    DROP(chain->inputView); DROP(chain->outputView);
     DROP(chain->scratch.texture); DROP(chain->scratch.rtv);
     *chain=(Chain){0};
 }
@@ -106,7 +110,7 @@ static HRESULT pyramid(UINT w,UINT h,UINT shift,UINT count,Chain **out) {
     *out=c;
     return S_OK;
 }
-static HRESULT draw(ID3D11Texture2D *tex,ID3D11Texture2D *output,ID3D11Device *device,UINT options,const float *sun,ID3D11ShaderResourceView **src,ID3D11RenderTargetView **dst) {
+static HRESULT draw(ID3D11Texture2D *tex,ID3D11Texture2D *output,ID3D11Device *device,UINT options,const float *sun,const float *wb) {
     if(ctx.device!=device) { cleanup(); TRY(init(device)); }
     D3D11_TEXTURE2D_DESC td;
     ID3D11Texture2D_GetDesc(tex,&td);
@@ -118,14 +122,26 @@ static HRESULT draw(ID3D11Texture2D *tex,ID3D11Texture2D *output,ID3D11Device *d
     D3D11_SHADER_RESOURCE_VIEW_DESC sd={.Format=DXGI_FORMAT_R16G16B16A16_FLOAT,.ViewDimension=D3D11_SRV_DIMENSION_TEXTURE2D};
     sd.Texture2D.MipLevels=1;
     D3D11_RENDER_TARGET_VIEW_DESC rd={.Format=sd.Format,.ViewDimension=D3D11_RTV_DIMENSION_TEXTURE2D};
-    TRY(ID3D11Device_CreateShaderResourceView(device,(ID3D11Resource*)tex,&sd,src));
+
     if(output) {
         D3D11_TEXTURE2D_DESC out;
         ID3D11Texture2D_GetDesc(output,&out);
         if(output==tex || out.Width!=td.Width || out.Height!=td.Height ||
            out.SampleDesc.Count!=1 || out.ArraySize!=1 || !(options&(1<<28))) return E_INVALIDARG;
     }
-    TRY(ID3D11Device_CreateRenderTargetView(device,(ID3D11Resource*)(output?output:tex),&rd,dst));
+    if(chain->inputKey!=tex) {
+        DROP(chain->inputView);
+        TRY(ID3D11Device_CreateShaderResourceView(device,(ID3D11Resource*)tex,&sd,&chain->inputView));
+        chain->inputKey=tex;
+    }
+    ID3D11Texture2D *result=output?output:tex;
+    if(chain->outputKey!=result) {
+        DROP(chain->outputView);
+        TRY(ID3D11Device_CreateRenderTargetView(device,(ID3D11Resource*)result,&rd,&chain->outputView));
+        chain->outputKey=result;
+    }
+    ID3D11ShaderResourceView **src=&chain->inputView;
+    ID3D11RenderTargetView **dst=&chain->outputView;
     int hdr=options&(1<<28);
     Image *scratch=&chain->scratch;
     if(hdr && !output && !scratch->texture) {
@@ -140,7 +156,7 @@ static HRESULT draw(ID3D11Texture2D *tex,ID3D11Texture2D *output,ID3D11Device *d
     ID3D11DeviceContext_PSSetConstantBuffers(dc,0,1,&ctx.constants);
     ID3D11DeviceContext_PSSetSamplers(dc,0,1,&ctx.sampler);
     float settings[20]={0,0,(options&255)/255.f,((options>>8)&255)/255.f,((options>>16)&255)/255.f,(float)((options>>24)&1),0,0,
-        0,0,0,0,0,0,0,0,pendingWb[0],pendingWb[1],pendingWb[2],0};
+        0,0,0,0,0,0,0,0,wb[0],wb[1],wb[2],0};
     settings[3]=max(0.005f,settings[3]);
     if(hdr && sun) {
         for(int j=0;j<8;j++) settings[8+j]=sun[j];
@@ -212,7 +228,7 @@ API void ReleaseBloom(ID3D11Texture2D *tex) { ID3D11Texture2D_Release(tex); }
 API LONG BloomStatus(void) {return __atomic_load_n(&failure,__ATOMIC_ACQUIRE);}
 // Packet lifetime follows the queued Unity render event, including the
 // texture reference. Never read sun coordinates from a later game frame.
-typedef struct { ID3D11Texture2D *image,*output; int hasSun; float sun[8]; } SolarFrame;
+typedef struct { ID3D11Texture2D *image,*output; int hasSun; float sun[8],wb[3]; } SolarFrame;
 // Both Unity targets remain alive until the render thread finishes the packet.
 API SolarFrame *SceneQueue(ID3D11Texture2D *tex,ID3D11Texture2D *output,const float *sun) {
     if(!tex || tex==output) return NULL;
@@ -221,6 +237,8 @@ API SolarFrame *SceneQueue(ID3D11Texture2D *tex,ID3D11Texture2D *output,const fl
         RetainBloom(tex); p->image=tex;
         if(output) RetainBloom(output);
         p->output=output;
+        // Snapshot the gain alongside the disk so a later eye/frame cannot overwrite it.
+        for(int i=0;i<3;i++) p->wb[i]=pendingWb[i];
         p->hasSun=sun!=NULL;
         if(sun) for(int i=0;i<8;i++) p->sun[i]=sun[i];
     }
@@ -240,11 +258,10 @@ static void render(int options,ID3D11Texture2D *tex) {
     if (!tex) {cleanup();__atomic_store_n(&failure,0,__ATOMIC_RELEASE);return;}
     if (BloomStatus()>=0) {
         ID3D11Device *device=NULL;
-        ID3D11ShaderResourceView *src=NULL;
-        ID3D11RenderTargetView *dst=NULL;
+        const float neutral[3]={1,1,1};
         ID3D11Texture2D_GetDevice(tex,&device);
-        HRESULT hr=draw(tex,packet?packet->output:NULL,device,options,packet && packet->hasSun?packet->sun:NULL,&src,&dst);
-        DROP(src); DROP(dst); DROP(device);
+        HRESULT hr=draw(tex,packet?packet->output:NULL,device,options,packet && packet->hasSun?packet->sun:NULL,packet?packet->wb:neutral);
+        DROP(device);
         if(FAILED(hr)) {cleanup();__atomic_store_n(&failure,hr,__ATOMIC_RELEASE);}
         else if (!BloomStatus()) __atomic_store_n(&failure,1,__ATOMIC_RELEASE);
     }

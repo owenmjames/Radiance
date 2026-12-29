@@ -69,6 +69,20 @@ namespace Radiance
         // The short enum name of the world you are at -- N31, TOS, ASH and
         // so on. Readable, unlike the class names around it, because it is
         // an enum the game serialises.
+        // Cache enum spellings by value, independent of scene and body lifetimes.
+        // The owner type of these serialized enums changes across game builds.
+        private static class Names<T> where T : struct, Enum
+        {
+            internal static readonly System.Collections.Generic.Dictionary<T,string> Values =
+                new System.Collections.Generic.Dictionary<T,string>();
+        }
+        internal static string EnumName<T>(T value) where T : struct, Enum
+        {
+            var names=Names<T>.Values;
+            if (!names.TryGetValue(value,out var name)) names[value]=name=value.ToString();
+            return name;
+        }
+
         public string ActiveBodyName
         {
             get
@@ -77,7 +91,7 @@ namespace Radiance
                 int i = ActiveIndex;
                 if (bodies == null || i < 0 || i >= bodies.Length || bodies[i] == null)
                     return "?";
-                return bodies[i].bodyName.ToString();
+                return EnumName(bodies[i].bodyName);
             }
         }
 
@@ -89,7 +103,7 @@ namespace Radiance
                 int i = ActiveIndex;
                 if (bodies == null || i < 0 || i >= bodies.Length || bodies[i] == null)
                     return "?";
-                return bodies[i].terrainSystem.ToString();
+                return EnumName(bodies[i].terrainSystem);
             }
         }
         public CelestialBodyProperties[] Bodies => _bodies != null && BodySource != null ? _bodies(BodySource) : null;

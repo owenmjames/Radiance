@@ -26,16 +26,8 @@ namespace Radiance
         private readonly List<Color> _colours=new List<Color>();
         private readonly List<int> _indices=new List<int>();
         private readonly float[] _wx=new float[20],_wy=new float[20];
-        private readonly CelestialBodyProperties[] _bodyCache=new CelestialBodyProperties[10];
-        private readonly string[] _bodyCodes=new string[10];
-        private string BodyCode(CelestialBodyProperties[] bodies,int i)
-        {
-            var body=bodies[i];
-            if(!body) return "";
-            if(i<0 || i>=_bodyCache.Length) return body.bodyName.ToString();
-            if(_bodyCache[i]!=body) { _bodyCache[i]=body; _bodyCodes[i]=body.bodyName.ToString(); }
-            return _bodyCodes[i];
-        }
+        private static string BodyCode(CelestialBodyProperties[] bodies,int i) =>
+            i>=0 && i<bodies.Length && bodies[i] ? GameBinding.EnumName(bodies[i].bodyName) : "";
         private bool _stablePoints=true,_pointsFailed;
         // Aggregate coincident samples before the Gamma HDR conversion.
         private struct PointSample { public Color light; public float z; }
@@ -157,10 +149,11 @@ namespace Radiance
             Vector3 p=cam.worldToCameraMatrix.MultiplyPoint3x4(center);
             float z=-p.z;
             if(z<=cam.nearClipPlane || z>=cam.farClipPlane)return;
-            float f=cam.pixelHeight*.5f*cam.projectionMatrix.m11;
+            int width=cam.pixelWidth,height=cam.pixelHeight;
+            float f=height*.5f*cam.projectionMatrix.m11;
             var uv=cam.WorldToViewportPoint(center);
-            float x=uv.x*cam.pixelWidth,y=uv.y*cam.pixelHeight;
-            if(x< -10 || y< -10 || x>cam.pixelWidth+10 || y>cam.pixelHeight+10)return;
+            float x=uv.x*width,y=uv.y*height;
+            if(x< -10 || y< -10 || x>width+10 || y>height+10)return;
             var sun=_model.StarPosition-planet;
             var observer=eye-planet;
             float ds=sun.magnitude,d=observer.magnitude;
@@ -185,7 +178,7 @@ namespace Radiance
                     signal*=(float)PlanetFlux.Visible(radius/d,bodies[j].radius/depth,gap);
                 }
             }
-            b.x=x; b.y=cam.pixelHeight-y; b.pixels=r; b.flux=signal; b.phase=Mathf.Acos(cosine)*Mathf.Rad2Deg; b.starGm=ds/1e9f;
+            b.x=x; b.y=height-y; b.pixels=r; b.flux=signal; b.phase=Mathf.Acos(cosine)*Mathf.Rad2Deg; b.starGm=ds/1e9f;
             // Fully replace unresolved meshes, including their atmosphere shells.
             // A resolved globe gradually regains its original direct light.
             if(testRay.HasValue)weight=1;
@@ -209,8 +202,8 @@ namespace Radiance
             PlanetFlux.Weights(_wx,n,x-ix,sigma); PlanetFlux.Weights(_wy,n,y-iy,sigma);
             for(int j=0;j<n;j++)for(int i=0;i<n;i++) {
                 int px=ix+i-n/2,py=iy+j-n/2;
-                if(px<0 || py<0 || px>=cam.pixelWidth || py>=cam.pixelHeight)continue;
-                int key=py*cam.pixelWidth+px;
+                if(px<0 || py<0 || px>=width || py>=height)continue;
+                int key=py*width+px;
                 if(!_pointSamples.TryGetValue(key,out var sample))sample.z=z;
                 sample.z=Mathf.Min(z,sample.z);
                 sample.light+=flux*(_wx[i]*_wy[j]);
@@ -238,17 +231,18 @@ namespace Radiance
 
         private void EmitSamples(Camera cam)
         {
+            int width=cam.pixelWidth,height=cam.pixelHeight;
             bool gamma=QualitySettings.activeColorSpace==ColorSpace.Gamma;
             var proj=cam.projectionMatrix;
-            float f=cam.pixelHeight*.5f*proj.m11;
-            float cx=(1-proj.m02)*cam.pixelWidth*.5f,cy=(1-proj.m12)*cam.pixelHeight*.5f;
+            float f=height*.5f*proj.m11;
+            float cx=(1-proj.m02)*width*.5f,cy=(1-proj.m12)*height*.5f;
             foreach(var pair in _pointSamples) {
                 Color value=pair.Value.light;
                 if(gamma)value=value.gamma;
                 value.a=0;
                 int k=_vertices.Count;
                 float z=pair.Value.z,unit=z/f;
-                float left=(pair.Key%cam.pixelWidth-cx)*unit,bottom=(pair.Key/cam.pixelWidth-cy)*unit;
+                float left=(pair.Key%width-cx)*unit,bottom=(pair.Key/width-cy)*unit;
                 _vertices.Add(new Vector3(left,bottom,-z)); _vertices.Add(new Vector3(left+unit,bottom,-z));
                 _vertices.Add(new Vector3(left+unit,bottom+unit,-z)); _vertices.Add(new Vector3(left,bottom+unit,-z));
                 for(int l=0;l<4;l++)_colours.Add(value);

@@ -3,6 +3,7 @@ int _fltused;
 #include <d3d11.h>
 #include <stdio.h>
 #include "bytecode.h"
+__declspec(dllimport) void SetWhiteBalance(float,float,float);
 __declspec(dllimport) HRESULT OrbitReload(void*,const unsigned char*,int);
 __declspec(dllimport) void *SceneQueue(ID3D11Texture2D*,ID3D11Texture2D*,const float*);
 __declspec(dllimport) void *SolarQueue(ID3D11Texture2D*,const float*);
@@ -29,7 +30,14 @@ static void compareHDR(ID3D11DeviceContext *dc, ID3D11Texture2D *input,
     void (*render)(int,void*)=BloomCallback();
     void *packet=SceneQueue(input,output,sun);
     if(!packet) ExitProcess(96);
+    // Queue a second draw to exercise reuse and change the global WB before
+    // either packet is consumed. Both must retain their original gains.
+    void *second=SceneQueue(input,output,sun);
+    if(!second) ExitProcess(96);
+    SetWhiteBalance(.5f,.25f,1.f);
     render(flags|(1<<29),packet);
+    render(flags|(1<<29),second);
+    SetWhiteBalance(1.f,1.f,1.f);
     if(sun) render(flags|(1<<29),SolarQueue(input,sun));
     else { RetainBloom(input); render(flags,input); }
     if(BloomStatus()!=1) ExitProcess(97);

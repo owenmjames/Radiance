@@ -53,7 +53,7 @@ namespace Radiance
         private void BindVrHdrConfig()
         {
             _overlapMirror = Config.Bind("VR", "OverlapMirrorDecision", true,
-                "Allow CockpitVR 0.5.12 to skip an unused desktop draw while the prior submission completes. Requires SkipMirroredDesktop or HalfRateOrbitPanel.");
+                "Allow CockpitVR 0.5.12 or 0.5.13 to skip an unused desktop draw while the prior submission completes. Requires SkipMirroredDesktop or HalfRateOrbitPanel.");
             _hideThrusterPreview = Config.Bind("VR", "HideThrusterPreview", true,
                 "Keep the cockpit visible during VTOL/cruise changes. F5 still opens a manual preview.");
             _gradePreview = Config.Bind("VR", "GradeExternalPreview", true,
@@ -159,7 +159,7 @@ namespace Radiance
                     postfix: new HarmonyMethod(typeof(RadiancePlugin), nameof(BeginPreview)));
                 Logger.LogInfo("VR external preview bridge installed.");
                 if (_overlapMirror.Value && _vrPlugin is BepInEx.BaseUnityPlugin vr &&
-                    vr.Info.Metadata.Version.ToString() == "0.5.12")
+                    (vr.Info.Metadata.Version.ToString() == "0.5.12" || vr.Info.Metadata.Version.ToString() == "0.5.13"))
                 {
                     try
                     {
@@ -281,7 +281,8 @@ namespace Radiance
             int eye = VrEyeIndex();
             if (eye < 0) return;
 
-            if (c.name == "Camera Far")
+            // Camera.name marshals a new string. Only inspect unknown cameras.
+            if (c == _vrRigParentFar || (c != _vrMid && c != _vrNear && c.name == "Camera Far"))
             {
                 if (!c.targetTexture || c.orthographic) return;
                 if (c.cullingMask == 32)

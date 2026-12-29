@@ -610,7 +610,7 @@ namespace Radiance
                 // how Black Sky made its nights unflyable.
                 string entryCode = (entry.BodyIndex >= 0 && bodies != null
                     && entry.BodyIndex < bodies.Length && bodies[entry.BodyIndex] != null)
-                    ? bodies[entry.BodyIndex].bodyName.ToString() : "";
+                    ? GameBinding.EnumName(bodies[entry.BodyIndex].bodyName) : "";
 
                 if (_matAmbient.TryGetValue(m, out var ambientBase))
                 {

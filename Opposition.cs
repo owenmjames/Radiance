@@ -43,7 +43,12 @@ namespace Radiance
             public float phase, radius, gain=1;
             public bool lastTwoPass;
             public float lastSavedAmb=-1;
-            public string lastProbeInfo="";
+            // Only format the diagnostic string when the live console requests it.
+            Mesh probeMesh;
+            RenderTexture probeImage;
+            int probeQueue, probePasses;
+            public string lastProbeInfo => lastTwoPass && probeMesh && probeImage
+                ? $"mesh={probeMesh.name},q={probeQueue},pass={probePasses},alb={probeImage.width}x{probeImage.height}/{probeImage.format}" : "off";
             public MoonLight(bool ash) { lunar=ash; }
             public void Apply(RadiancePlugin plugin,Renderer body,Vector3 eye,Vector3 sun,float strength)
             {
@@ -107,7 +112,9 @@ namespace Radiance
                 lastTwoPass=twoPass;
                 lastSavedAmb=currentAmbient;
                 plugin.QueueMoon(view/size,1/size,sun,lunar,isFull,false,twoPass?body:null,twoPass?filter.sharedMesh:null,currentAmbient,twoPass?probeBlock:null);
-                lastProbeInfo=twoPass ? $"mesh={filter.sharedMesh.name},q={mat.renderQueue},pass={mat.passCount},alb={plugin._moonTarget.albedo?.width}x{plugin._moonTarget.albedo?.height}/{plugin._moonTarget.albedo?.format}" : "off";
+                probeMesh=twoPass ? filter.sharedMesh : null;
+                probeImage=twoPass ? plugin._moonTarget.albedo : null;
+                if(twoPass) { probeQueue=mat.renderQueue; probePasses=mat.passCount; }
                 if(!hasSpec && !stripTwilight && !invalidAlpha && !twoPass) return;
                 body.GetPropertyBlock(draw);
                 if(invalidAlpha) {
@@ -181,6 +188,8 @@ namespace Radiance
         private SgtSphereLandscape _landscape;
         private Func<SgtLandscape, Material> _landscapeMaterial;
         private FieldInfo _batchCountField, _batchBlockField;
+        private HarmonyLib.AccessTools.FieldRef<object,int> _readBatchCount;
+        private HarmonyLib.AccessTools.FieldRef<object,MaterialPropertyBlock> _readBatchBlock;
         private bool _landscapeBindingResolved, _landscapeBindingOk;
         private bool _tilePass, _tileQueued;
         private float _findLandscapeAt;
@@ -219,6 +228,8 @@ namespace Radiance
                 typeof(Func<SgtLandscape,Material>),matProp.GetGetMethod());
             _batchCountField=countField;
             _batchBlockField=blockField;
+            _readBatchCount=GameBinding.Fast<int>(countField);
+            _readBatchBlock=GameBinding.Fast<MaterialPropertyBlock>(blockField);
             _landscapeBindingOk=true;
             Logger.LogInfo($"Resolved SgtLandscape members semantically: mat={matProp.Name}, count={countField.Name}, block={blockField.Name}");
             return true;
@@ -256,10 +267,10 @@ namespace Radiance
                 cmd.SetRenderTarget(_moonTarget.mask);
                 cmd.ClearRenderTarget(true,false,Color.clear);
                 foreach(var batch in _landscape.batches) {
-                    int count=(int)_batchCountField.GetValue(batch);
+                    int count=_readBatchCount!=null ? _readBatchCount(batch) : (int)_batchCountField.GetValue(batch);
                     if(count>0)
                         cmd.DrawMeshInstancedProcedural(SgtLandscape.batchMeshes[0],0,material,
-                            0,count,(MaterialPropertyBlock)_batchBlockField.GetValue(batch));
+                            0,count,_readBatchBlock!=null ? _readBatchBlock(batch) : (MaterialPropertyBlock)_batchBlockField.GetValue(batch));
                 }
                 cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
                 _tileQueued=true;
@@ -318,7 +329,7 @@ namespace Radiance
             if(eye<0) return;
             bool far=desktop ? c==_far : c.name=="Camera Far";
             if(!far && !(desktop ? c==_mid : c.name=="Camera Mid")) return;
-            string code=_binding.Bodies[_binding.ActiveIndex].bodyName.ToString();
+            string code=_binding.ActiveBodyName;
             bool local=code=="ASH" || code=="TOS";
             if(!far && !local) return;
             Vector3 sun=_binding.StarDirection.normalized,eyePos=c.transform.position;

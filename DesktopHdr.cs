@@ -10,6 +10,7 @@ namespace Radiance
         private static RadiancePlugin _desktop;
         private object _vrPlugin;
         private FieldInfo _vrRunning;
+        private HarmonyLib.AccessTools.FieldRef<object,bool> _readVrRunning;
         private bool _holdGain, _hdrBypass, _hdrFault, _captureHdr;
         private float _nextSample, _nextScan;
         private Camera _far, _mid, _near;
@@ -53,7 +54,8 @@ namespace Radiance
         }
 
         private bool DesktopOnly() => !_inHeadset && (_vrPlugin==null ||
-            (_vrRunning!=null && !(bool)_vrRunning.GetValue(_vrPlugin)));
+            (_readVrRunning!=null ? !_readVrRunning(_vrPlugin) :
+             _vrRunning!=null && !(bool)_vrRunning.GetValue(_vrPlugin)));
 
         private bool IsScene(object grade) => _armedFrame==Time.frameCount &&
             ReferenceEquals(grade,_sceneGrade) && _near &&
