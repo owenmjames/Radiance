@@ -598,6 +598,12 @@ namespace Radiance
 
         private void ApplyLocalAirLight(AirState s)
         {
+            // The first headset draw can arrive after LateUpdate handed Legacy
+            // terrain back to the stock skybox. Acquire only for a confirmed
+            // local stack. The shared Mid/Near override is restored in RestoreAir.
+            if (s.UnifiedFrame && _driveAmbient && !_planetshineOnly.Value &&
+                (_ambientHandedBack || RenderSettings.ambientMode != AmbientMode.Custom))
+                ApplyProbe();
             if (_driveAmbient && !_planetshineOnly.Value && RenderSettings.ambientMode == AmbientMode.Custom)
             {
                 _beforeSky = RenderSettings.ambientProbe;

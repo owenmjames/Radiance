@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.52.11")]
+    [BepInPlugin(Guid, "Radiance", "0.52.12")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -116,6 +116,7 @@ namespace Radiance
         private static float _tonemapStrength = 1f, _tonemapWhite = 2f;
         private float _nextAtmoDiscover;
         private float _nextPlanetDiscover;
+        private float _nextAtmoReport, _nextPlanetReport, _nextWindReport;
 
         private Harmony _harmony;
 
@@ -1386,6 +1387,8 @@ namespace Radiance
                 _exposure.ResetMeter(); _nightVision.Reset(); _starBoost=1f;
                 _meterFrames = _meterEvery;
                 _nextAtmoDiscover = _nextPlanetDiscover = 0f;
+                _nextAirRushScan = 0f;
+                _skyProbeFrame = -2;
             }
             _lastCameraPos = cam.transform.position;
             _model.PrepareGeometry(_binding, _lastCameraPos);
@@ -1479,9 +1482,12 @@ namespace Radiance
 
             EnsureSphere(cam);
             ApplyHDR();
-            // Only after PrepareSurface do we know whether this frame has local
-            // Bruneton lighting. Keep Custom mode stable across the camera stack.
-            bool localSky = _skyQueued && UnifiedLocal && !_planetshineOnly.Value;
+            // Desktop queues here. VR queues later, once per eye or panel.
+            // Keep the probe across consecutive draws without toggling Unity's
+            // ambient mode every eye. A missed draw expires on the next update.
+            bool lateSky = !_skyQueued && _skyProbeFrame >= Time.frameCount - 1 &&
+                           !DesktopOnly() && _vrEnableHdr.Value && !_vrHdrFault;
+            bool localSky = ((_skyQueued && UnifiedLocal) || lateSky) && !_planetshineOnly.Value;
             if (_driveAmbient && (localSky || (_planetshine.Value && !SkipProbeHere())))
                 ApplyProbe();
             else RestoreStockAmbient();
@@ -1846,6 +1852,16 @@ namespace Radiance
         // The distant-body half of the star light. Discovery walks the body
         // hierarchy and is slow, so it runs rarely; applying is a handful of
         // SetFloat calls and can run often enough to track an orbit.
+        // Keep timings out of per-frame work. Rate-limit each scan separately
+        // so a slow terrain refresh cannot mask a simultaneous atmosphere scan.
+        private void ReportSlowScan(string source, double start, ref float nextReport)
+        {
+            double ms = (Time.realtimeSinceStartupAsDouble - start) * 1000;
+            if (ms < 2 || Time.unscaledTime < nextReport) return;
+            nextReport = Time.unscaledTime + 30;
+            Logger.LogInfo($"Discovery frame={Time.frameCount} source={source} ms={ms:F2}");
+        }
+
         private void ApplyPlanetLighting()
         {
             if (_planetLighting == null) return;
@@ -1861,7 +1877,9 @@ namespace Radiance
             if (Time.time >= _nextPlanetDiscover)
             {
                 _nextPlanetDiscover = Time.time + PlanetDiscoverSeconds;
+                double started = Time.realtimeSinceStartupAsDouble;
                 _planetLighting.Discover(_binding);
+                ReportSlowScan("terrain", started, ref _nextPlanetReport);
             }
 
             float distantScale = _preExposeDistant.Value ? _renderScale : 1f;
@@ -1899,7 +1917,9 @@ namespace Radiance
             if (Time.time >= _nextAtmoDiscover)
             {
                 _nextAtmoDiscover = Time.time + 5f;
+                double started = Time.realtimeSinceStartupAsDouble;
                 _atmosphere.Discover();
+                ReportSlowScan("atmosphere", started, ref _nextAtmoReport);
             }
 
             // The same physical irradiance the star light is getting,

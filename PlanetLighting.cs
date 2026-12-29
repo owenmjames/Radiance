@@ -114,6 +114,8 @@ namespace Radiance
         internal Renderer FullScaleSurface { get; private set; }
         private FieldInfo[] _terrainArrays;
         private Type _fullScaleType;
+        private Component _terrainManager;
+        private int _terrainBody = -1;
         private bool _loggedProps;
         private bool _hasWritten;
         private string[] _explicit;
@@ -189,11 +191,14 @@ namespace Radiance
             int activeIndex = g.ActiveIndex;
             if (activeIndex < 0 || bodies == null || activeIndex >= bodies.Length) activeIndex = -1;
 
-            GameObject full = FindFullScale(g);
+            // The globe and tile arrays belong to the same controller. Re-read
+            // its fields on every refresh since meshes swap during descent.
+            Component manager = TerrainManager(g, activeIndex);
+            GameObject full = manager ? _fFullScale?.GetValue(manager) as GameObject : null;
             FullScaleSurface = full ? full.GetComponent<MeshRenderer>() : null;
             if (full != null) AddRenderer(full, activeIndex, bodies);
 
-            AddTerrainMaterials(activeIndex, bodies);
+            AddTerrainMaterials(manager, activeIndex, bodies);
 
             Prune();
         }
@@ -211,7 +216,7 @@ namespace Radiance
             return null;
         }
 
-        private GameObject FindFullScale(GameBinding g)
+        private Component TerrainManager(GameBinding g, int body)
         {
             if (_fullScaleType == null)
             {
@@ -222,10 +227,13 @@ namespace Radiance
                         BindingFlags.Public | BindingFlags.Instance);
             }
 
-            if (_fFullScale == null) return null;
-
-            UnityEngine.Object src = GameBinding.FindLive(_fullScaleType);
-            return src != null ? _fFullScale.GetValue(src) as GameObject : null;
+            if (_fullScaleType == null) return null;
+            if (_terrainBody != body || !_terrainManager || !_terrainManager.gameObject.activeInHierarchy)
+            {
+                _terrainManager = GameBinding.FindLive(_fullScaleType) as Component;
+                _terrainBody = body;
+            }
+            return _terrainManager;
         }
 
         // The ground itself. The terrain renderer does not hang its
@@ -236,10 +244,10 @@ namespace Radiance
         // stock values, which is why the lighting stopped a kilometre out
         // and why a night side stayed lit like noon: the far terrain was
         // never in the system at all.
-        private void AddTerrainMaterials(int bodyIndex, CelestialBodyProperties[] bodies)
+        private void AddTerrainMaterials(Component src, int bodyIndex, CelestialBodyProperties[] bodies)
         {
             TerrainMaterials = 0;
-            if (_fullScaleType == null) return;
+            if (!src) return;
 
             if (_terrainArrays == null)
             {
@@ -252,9 +260,6 @@ namespace Radiance
                 foreach (FieldInfo f in _terrainArrays)
                     _log.LogInfo($"  terrain material array: {f.Name}");
             }
-
-            UnityEngine.Object src = GameBinding.FindLive(_fullScaleType);
-            if (src == null) return;
 
             foreach (FieldInfo f in _terrainArrays)
             {

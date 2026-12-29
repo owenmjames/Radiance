@@ -75,7 +75,10 @@ namespace Radiance
         public void Discover()
         {
             if (_type == null) return;
-            _instances = Resources.FindObjectsOfTypeAll(_type);
+            // Include both ground and space even when one shell is inactive.
+            // Unloaded prefabs and unrelated assets are outside this adapter.
+            _instances = UnityEngine.Object.FindObjectsByType(_type,
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
 
             foreach (UnityEngine.Object o in _instances)
             {

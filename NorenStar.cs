@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Configuration;
 using UnityEngine;
+using HarmonyLib;
 
 namespace Radiance
 {
@@ -28,7 +29,7 @@ namespace Radiance
         internal double OrbitDistance(GameBinding binding, int index)
         {
             if(!Resolve(binding)) return 0;
-            var data=_fBodyData.GetValue(_model) as StarSystemData_Body[];
+            var data=BodyData;
             for(int i=0;data!=null && i<data.Length;i++) {
                 if(index<0 || index>=data.Length || index==StarIndex || !data[index]) break;
                 var body=data[index];
@@ -65,6 +66,16 @@ namespace Radiance
         private object _model;
         private object _engine;
         private FieldInfo _fBodyData, _fStepBase, _fTimeScale, _fAngleStep;
+        // Read live arrays and timing values every frame without boxing the
+        // scalars. Preserve reflection fallback for other game builds.
+        private AccessTools.FieldRef<object, StarSystemData_Body[]> _readBodies;
+        private AccessTools.FieldRef<object, float[]> _readSteps;
+        private AccessTools.FieldRef<object, float> _readStepBase;
+        private AccessTools.FieldRef<object, int> _readTimeScale;
+        private StarSystemData_Body[] BodyData => _readBodies != null
+            ? _readBodies(_model) : _fBodyData.GetValue(_model) as StarSystemData_Body[];
+        private float[] AngleSteps => _readSteps != null
+            ? _readSteps(_engine) : _fAngleStep.GetValue(_engine) as float[];
         private FieldInfo _fPeriodVal, _fPeriodVal2, _fPeriodTitle, _fVelVal;
         private bool _resolveAttempted, _resolved;
 
@@ -313,14 +324,18 @@ namespace Radiance
             _fAngleStep = et.GetField("starSystemModel_orbitAngleStep", flags);
 
             _resolved = _fBodyData != null && _fStepBase != null && _fTimeScale != null && _fAngleStep != null;
+            _readBodies = GameBinding.Fast<StarSystemData_Body[]>(_fBodyData);
+            _readSteps = GameBinding.Fast<float[]>(_fAngleStep);
+            _readStepBase = GameBinding.Fast<float>(_fStepBase);
+            _readTimeScale = GameBinding.Fast<int>(_fTimeScale);
             return _resolved;
         }
 
         public void UpdateOrbits(GameBinding binding, BepInEx.Logging.ManualLogSource log = null)
         {
             if (!Resolve(binding)) return;
-            var bodyData = _fBodyData.GetValue(_model) as StarSystemData_Body[];
-            var steps = _fAngleStep.GetValue(_engine) as float[];
+            var bodyData = BodyData;
+            var steps = AngleSteps;
             if (bodyData == null || steps == null) return;
 
             if (_stockPeriods == null || _stockPeriods.Length != bodyData.Length)
@@ -330,8 +345,8 @@ namespace Radiance
                     _stockPeriods[i] = bodyData[i] ? bodyData[i].period_days : 0f;
             }
 
-            float stepBase = Convert.ToSingle(_fStepBase.GetValue(_model));
-            int timeScale = Convert.ToInt32(_fTimeScale.GetValue(_model));
+            float stepBase = _readStepBase != null ? _readStepBase(_model) : Convert.ToSingle(_fStepBase.GetValue(_model));
+            int timeScale = _readTimeScale != null ? _readTimeScale(_model) : Convert.ToInt32(_fTimeScale.GetValue(_model));
             bool active = OrbitsActive;
             float mass = EffectiveMassSolar;
             double mKg = mass * SolarMassKg;
@@ -428,8 +443,8 @@ namespace Radiance
 
             if (Resolve(binding))
             {
-                var bodyData = _fBodyData.GetValue(_model) as StarSystemData_Body[];
-                var steps = _fAngleStep.GetValue(_engine) as float[];
+                var bodyData = BodyData;
+                var steps = AngleSteps;
                 var bodies = binding.Bodies;
                 if (bodyData != null && steps != null)
                 {
