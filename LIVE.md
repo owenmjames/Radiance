@@ -35,6 +35,16 @@ Each capture prints an absolute PNG path. A matching text file records the frame
 
 The camera moves only during rendering. It follows the radial direction of the active camera. Flight physics, saves, game time, planetary selection, terrain streaming and the choice of orbital globe versus local terrain remain under game control. Near the surface from the menu the orbital texture will look blurry. For real terrain and interplanetary tests use the corresponding flight location. From Telios the client can inspect a visible N31 disk.
 
+## Telios twilight comparison
+
+Load Telios in a desktop flight and park at T13 (SP-9183). The recorded view is near latitude −2.8723°, longitude −151.692°, 1.4 km above datum, heading 95°, pitch −29°. Check the current solar elevation because it changes over time. A proxy globe cannot reproduce this test.
+
+1. Run `./live.py status`. Confirm `body=TOS`, `unified=True` and `proxy=False`. Record `sunEl` in degrees, `sunFilter` (red transmission applied to local light) and `weight` (shared lighting fraction).
+2. With a fixed camera and stable gain, run `./live.py hold 1`. Capture once with `./live.py twilight 0` and again with `./live.py twilight 1` using `./live.py capture` after each change. Compare the same slopes across the 1.5 km camera boundary.
+3. Leave `twilight 1` enabled and run `./live.py hold 0`. Repeat under automatic exposure and check the station lamps.
+
+For the synthetic D3D11 comparison, run the shader test executable with `RADIANCE_TELIOS_ONLY=1` in a directory containing the native renderer and both Telios tables. It compares RGB for the same pre-lit input and depth in the Mid and Far passes. Unity lighting requires the in-game check.
+
 ## Shader iteration
 
 Edit Shaders/Bloom.hlsl, run `./live.py reload`, inspect with `./live.py capture`, then `./live.py revert`. The client runs Shaders/compile.exe in a temporary folder with Wine. Set WINEPREFIX to override its compiler prefix. Rebuild the compiler with `bash Shaders/build.sh compiler` if needed. The running game needs an active N31 renderer to swap programs. Rejected shaders leave the previous program in place. Only the unified pixel shader changes. Keep its binary bindings and vertex interface compatible. Native code, table layout, other entry points and managed code still need an ordinary build and restart.

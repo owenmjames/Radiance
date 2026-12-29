@@ -100,6 +100,7 @@ def main(args):
         print('status | solar | capture | perf FRAMES | hold 0/1 | ev STOPS | gaincap 0.01..16 | glint 0..1 | scatter GAIN | view 0..8')
         print('survey | bodies | where | goto BODY LAT LON KM HEADING ELEVATION [ROLL]')
         print('regolith 0/1 | surge 0..1 | phase ASH/TOS DEGREES RADII | phases [RADII]')
+        print("twilight 0/1 | compare original and shared Telios twilight lighting")
         print('skyfill 0/1 | skystrength 0..1 | daymeter 0..1 | shine 0/1 | bounce [all/off/N31/ASH/TOS] | lighting')
         print('move RIGHT UP FORWARD | turn PITCH YAW ROLL | mark NAME | recall NAME')
         print('pause 0/1 | clean 0/1 | flight | ship BODY LAT LON KM HEADING orbit/rest | return')

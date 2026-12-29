@@ -75,12 +75,12 @@ namespace Radiance
         private const float DefaultSkyStrength=.35f;
         private float? _liveGainCap;
         private float _skyStrength=DefaultSkyStrength, _dayMeter=1f;
-        private bool _liveSkyFill=true, _liveShine=true;
+        private bool _teliosTwilight=true, _liveSkyFill=true, _liveShine=true;
         private int _skyProbeFrame=-2;
         private void ResetLive()
         {
             _liveGainCap=null; _skyStrength=DefaultSkyStrength; _dayMeter=1f;
-            _liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all";
+            _teliosTwilight=_liveSkyFill=_liveShine=_liveRemoveAirRush=true; _shineSource="all";
             _testRangeGm=0; _stablePoints=true; _liveOutposts=null; _norenStar.ResetLive(); _liveSkyExp=null;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
@@ -155,6 +155,7 @@ namespace Radiance
                     case "gaincap": _liveGainCap=Number(arg,.01f,16); break;
                     case "skystrength": _skyStrength=Number(arg,0,1); break;
                     case "daymeter": _dayMeter=Number(arg,0,1); break;
+                    case "twilight": _teliosTwilight=Number(arg,0,1)>.5f; break;
                     case "skyfill": _liveSkyFill=Number(arg,0,1)>.5f; break;
                     case "bounce":
                         if (arg=="") {
@@ -328,7 +329,7 @@ namespace Radiance
             }
         }
         private string LiveStatus() => FormattableString.Invariant(
-            $"frame={Time.frameCount} armed={_armed} body={_binding?.ActiveBodyName} altitude_m={_binding?.Altitude:F0} air={_airFrame>=Time.frameCount-1} unified={_unifiedFrame && !_stockOverride} view={_airView} scale={_renderScale:G6} held={_liveHold || _holdGain || _airView!=0} manualHold={_holdGain} liveHold={_liveHold} ev={_liveEV} scatter={AirScale} gaincap={SceneCeiling:G4} skystrength={_skyStrength} daymeter={_dayMeter} daylight={_captureDaylight:F3} skyprobe={_skyProbeFrame>=Time.frameCount-1} skyfill={(_liveSkyFill?1:0)} shine={(_liveShine?1:0)} shineActive={ShineEnabled} regolith={_regolith} twopass={(_twoPassMoon?1:0)} surge={_surgeStrength} ash={_ashirLight.phase:F3}/{_ashirLight.radius:F3}/{_ashirLight.gain:F4} tos={_teliosLight.phase:F3}/{_teliosLight.radius:F3}/{_teliosLight.gain:F4} glint={GlobeGlint} tosglint={TeliosGlobeGlint} proxy={_proxyAir} custom={_liveProgram!=null} camera_km={_liveHeight} posed={_poseFrame>=Time.frameCount-1} survey=1 paused={_paused} clean={_clean} size={Screen.width}x{Screen.height}");
+            $"frame={Time.frameCount} armed={_armed} body={_binding?.ActiveBodyName} altitude_m={_binding?.Altitude:F0} air={_airFrame>=Time.frameCount-1} unified={_unifiedFrame && !_stockOverride} view={_airView} scale={_renderScale:G6} held={_liveHold || _holdGain || _airView!=0} manualHold={_holdGain} liveHold={_liveHold} ev={_liveEV} scatter={AirScale} gaincap={SceneCeiling:G4} twilight={_teliosTwilight} weight={_twilightWeight:F3} sunEl={Mathf.Asin(Mathf.Clamp(_cloudMu,-1f,1f))*Mathf.Rad2Deg:F3} sunFilter={_lastTwilightSun:F4} skystrength={_skyStrength} daymeter={_dayMeter} daylight={_captureDaylight:F3} skyprobe={_skyProbeFrame>=Time.frameCount-1} skyfill={(_liveSkyFill?1:0)} shine={(_liveShine?1:0)} shineActive={ShineEnabled} regolith={_regolith} twopass={(_twoPassMoon?1:0)} surge={_surgeStrength} ash={_ashirLight.phase:F3}/{_ashirLight.radius:F3}/{_ashirLight.gain:F4} tos={_teliosLight.phase:F3}/{_teliosLight.radius:F3}/{_teliosLight.gain:F4} glint={GlobeGlint} tosglint={TeliosGlobeGlint} proxy={_proxyAir} custom={_liveProgram!=null} camera_km={_liveHeight} posed={_poseFrame>=Time.frameCount-1} survey=1 paused={_paused} clean={_clean} size={Screen.width}x{Screen.height}");
         private IEnumerator LiveCapture(string omit=null)
         {
             yield return null;

@@ -207,18 +207,19 @@ void mainCRTStartup(void) {
         printf("solar sphere and foreground depth passed\n");fflush(NULL);
     }
     if(GetEnvironmentVariableA("RADIANCE_OPTICS_ONLY",NULL,0)) ExitProcess(0);
-    FILE *tables=fopen("N31.bin","rb");
+    int telios=GetEnvironmentVariableA("RADIANCE_TELIOS_ONLY",NULL,0)!=0;
+    FILE *tables=fopen(telios?"Telios.bin":"N31.bin","rb");
     if(!tables || fread(lut,1,8519680,tables)!=8519680) ExitProcess(13);
     fclose(tables);
     // Coupled dust lives in RGB. Check the vertical Beer-Lambert
     // transmission for N31 and its much stronger grazing extinction.
     const Half *tr=(Half*)lut;
     const int zenith[]={0x3af8,0x3a60,0x398c};
-    for(int c=0;c<3;c++)
+    if(!telios) for(int c=0;c<3;c++)
         if(tr[c]<zenith[c]-2 || tr[c]>zenith[c]+2) ExitProcess(67);
-    if(tr[255*4]<0x1876 || tr[255*4]>0x187e ||
-       tr[255*4+1]>=tr[255*4] || tr[255*4+2]>=tr[255*4+1]) ExitProcess(67);
-    tables=fopen("N31Sky.bin","rb");
+    if(!telios && (tr[255*4]<0x1876 || tr[255*4]>0x187e ||
+       tr[255*4+1]>=tr[255*4] || tr[255*4+2]>=tr[255*4+1])) ExitProcess(67);
+    tables=fopen(telios?"TeliosSky.bin":"N31Sky.bin","rb");
     if(!tables || fread(lut+8519680,1,8192,tables)!=8192) ExitProcess(47);
     fclose(tables);
     void *orbit=NULL;
@@ -227,6 +228,35 @@ void mainCRTStartup(void) {
     if(SUCCEEDED(OrbitReload(orbit,unifiedPS,sizeof unifiedPS-1)))ExitProcess(66);
     CHECK(OrbitReload(orbit,unifiedPS,sizeof unifiedPS));
     void (*sky)(int,void*)=OrbitCallback();
+    if(telios) {
+        // The station strip at x=310 gives the same 1.5 km path in both passes.
+        // Feed identical pre-lit RGB. Only the old Far path should attenuate twice.
+        float air[12]={2703.1f,2803.1f,100,550620,.70f,.437202f,.176788f,0,.025f,.01380535f,0,0};
+        CHECK(OrbitSetAtmo(orbit,air));
+        float data[40]={0,0,2704.6f,-1, 1,0,0,1, 0,0,-1,.75f, 0,0,0,0, 0,0,0,1};
+        for(int j=-10;j<=2;j++) {
+            data[6]=j*.01745f;
+            data[4]=__builtin_sqrtf(1-data[6]*data[6]);
+            int rgb[3][3];
+            for(int i=0;i<3;i++) {
+                data[19]=i==2?2:1;
+                data[38]=i==1?1:0;
+                for(int c=0;c<4;c++) pixels[256][310][c]=0x3400;
+                ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+                sky(0,OrbitQueue40(orbit,data));
+                ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+                D3D11_MAPPED_SUBRESOURCE m;
+                CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+                for(int c=0;c<3;c++) rgb[i][c]=SAMPLE(310,256,c);
+                ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+            }
+            printf("Telios mu=%f original Far=%x shared Far=%x Mid=%x\n",data[6],rgb[0][0],rgb[1][0],rgb[2][0]);
+            fflush(NULL);
+            for(int c=0;c<3;c++)
+                if(!rgb[2][c] || rgb[1][c]!=rgb[2][c] || (j==0 && rgb[0][c]==rgb[1][c])) ExitProcess(111);
+        }
+        ExitProcess(0);
+    }
     // Direct-only view, nadir at 760 km. At half a radius below the
     // horizon Bruneton's smoothstep gives 5/32 of grazing transmission.
     // The old 0.004675 rad disk gave zero here. Also test the native

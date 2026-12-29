@@ -37,6 +37,7 @@ namespace Radiance
             public CommandBuffer AirCommands, EarlyCommands;
             public Camera EarlyCamera;
             public int NextTicket;
+            public float SharedTwilight;
             public byte[] Transmit, SkyLight;
             public Renderer GroundSky, SpaceSky, Shell, Owner, OverrideOwner;
             public MeshFilter AirMesh;
@@ -72,7 +73,7 @@ namespace Radiance
         private Color _originalStar;
         private float? _beforeDiskLight;
         private CloudLighting _clouds;
-        private float _cloudMu = 1f, _meterDaylight;
+        private float _cloudMu = 1f, _meterDaylight, _twilightWeight, _lastTwilightSun;
         private bool _probeChanged;
         private SphericalHarmonicsL2 _beforeSky;
         private ConfigEntry<float> _airGain, _globeGlint, _teliosGlobeGlint;
@@ -317,6 +318,7 @@ namespace Radiance
                 SetRays(_far, units, s.TerrainDepth ? 1 : 0, s.AirData, s.GlobeOffsetKm / shellKm, !distant && s.UnifiedFrame);
                 s.MeterDaylight = 0;
                 s.CloudMu = 1f;
+                s.SharedTwilight = 0f;
                 if (!distant && (s.InsideAir || s.UnifiedFrame))
                 {
                     float mu = Vector3.Dot(rel.normalized, star.normalized);
@@ -324,6 +326,12 @@ namespace Radiance
                     if (s.UnifiedFrame && s.InsideAir)
                     {
                         s.CloudMu = mu;
+                        // Keep both local cameras filtered below the horizon. The
+                        // stock eclipse ramp can still illuminate slopes at -10 degrees.
+                        if (_teliosTwilight && profile == AtmosphereProfile.Telios)
+                            s.SharedTwilight = (1f - globeOpacity)
+                                * Mathf.SmoothStep(1, 0, Mathf.InverseLerp(5, 15, height * units))
+                                * Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.04f, .14f, mu));
                         s.MeterDaylight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .15f, mu)) *
                             Mathf.SmoothStep(1, 0, Mathf.InverseLerp(12, 45, height * units));
                     }
@@ -345,6 +353,9 @@ namespace Radiance
                     profile == AtmosphereProfile.Telios ? _tosShine : default;
                 WriteShine(s.AirData, s.EarlyFarAir && s.UnifiedFrame ? bodyShine : default, s.Owner, profile.Code);
 
+                // In an atmosphere packet ambient.z is the amount already lit
+                // by Unity. Regolith uses a separate packet for tile ambient.
+                s.AirData[38] = s.SharedTwilight;
                 s.Queued = true;
                 _queuedAir.Add(s);
                 if (!distant)
@@ -356,6 +367,8 @@ namespace Radiance
                     _airRadius = s.AirRadius;
                     _orbitState = s.OrbitState;
                     _cloudMu = s.CloudMu;
+                    _twilightWeight = s.SharedTwilight;
+                    _lastTwilightSun = s.SunFilter.r;
                     _meterDaylight = s.MeterDaylight;
                     Array.Copy(s.AirData, _airData, FrameFloats);
                 }
@@ -498,7 +511,7 @@ namespace Radiance
         private void HideLegacySky(Camera c)
         {
             if (!_skyQueued) return;
-            if (c == _mid && _localAir != null && _localAir.UnifiedFrame && !_probeChanged)
+            if (c == _mid && _localAir != null && _localAir.UnifiedFrame && (!_probeChanged || _localAir.SharedTwilight > 0f))
             {
                 try { ApplyLocalAirLight(_localAir); } catch (Exception e) { AirError(_localAir, e); }
                 return;
@@ -553,6 +566,7 @@ namespace Radiance
                         BeforeAlpha(s, _mid);
                         SetRays(_far, units, 1, s.AirData, s.GlobeOffsetKm / s.Profile.ShellKm, true);
                         if (!s.UnifiedFrame) ApplyLocalAirLight(s);
+                        else if (s.SharedTwilight > 0f) ApplyLocalAirLight(s, s.SharedTwilight);
                     }
                     if (s.GroundSky && !s.GroundSky.forceRenderingOff)
                     {
@@ -596,7 +610,7 @@ namespace Radiance
             }
         }
 
-        private void ApplyLocalAirLight(AirState s)
+        private void ApplyLocalAirLight(AirState s, float blend = 1f)
         {
             // The first headset draw can arrive after LateUpdate handed Legacy
             // terrain back to the stock skybox. Acquire only for a confirmed
@@ -606,23 +620,25 @@ namespace Radiance
                 ApplyProbe();
             if (_driveAmbient && !_planetshineOnly.Value && RenderSettings.ambientMode == AmbientMode.Custom)
             {
-                _beforeSky = RenderSettings.ambientProbe;
+                if (!_probeChanged) _beforeSky = RenderSettings.ambientProbe;
                 var probe = _beforeSky;
                 if (s.UnifiedFrame)
                 {
                     probe = ReflectedLight();
                     probe *= _renderScale;
                 }
-                if ((!s.UnifiedFrame || _liveSkyFill) && s.Profile.SkyFillScale > 0f)
+                float skyScale = s.Profile.SkyFillScale + s.SharedTwilight;
+                if ((!s.UnifiedFrame || _liveSkyFill) && skyScale > 0f)
                 {
-                    Color fill = s.UnifiedFrame ? s.Indirect * (_skyStrength * s.Profile.SkyFillScale) : s.Indirect;
+                    Color fill = s.UnifiedFrame ? s.Indirect * (_skyStrength * skyScale) : s.Indirect;
                     probe.AddAmbientLight(fill * .45f);
                     var up = new Vector3(s.AirData[0], s.AirData[1], s.AirData[2]).normalized;
                     probe.AddDirectionalLight(up, fill, .55f);
                 }
                 if (s.UnifiedFrame) _skyProbeFrame = Time.frameCount;
                 _probeChanged = true;
-                RenderSettings.ambientProbe = probe;
+                RenderSettings.ambientProbe = blend >= 1f ? probe :
+                    _beforeSky * (1f - blend) + probe * blend;
             }
             if (_binding.StarLight)
             {
@@ -632,15 +648,15 @@ namespace Radiance
                     _originalStar = _filteredStar.color;
                 }
                 if (_replacingSun && s.UnifiedFrame && _directWithoutLocalShadow.HasValue) {
-                    _beforeDiskLight=_filteredStar.intensity;
-                    _filteredStar.intensity=_directWithoutLocalShadow.Value;
+                    if (!_beforeDiskLight.HasValue) _beforeDiskLight=_filteredStar.intensity;
+                    _filteredStar.intensity=Mathf.Lerp(_beforeDiskLight.Value, _directWithoutLocalShadow.Value, blend);
                 }
                 Color star = _norenStar.ApplyStarTint(_originalStar);
-                _filteredStar.color = new Color(
+                _filteredStar.color = Color.Lerp(star, new Color(
                     star.r * s.SunFilter.r,
                     star.g * s.SunFilter.g,
                     star.b * s.SunFilter.b,
-                    star.a);
+                    star.a), blend);
             }
         }
 

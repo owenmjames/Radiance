@@ -415,7 +415,9 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 // multiply those terms away all the way to orbit. Retain
                 // view-path attenuation.
                 float night=1-smoothstep(-.14,0,dot(hit,sun.xyz)/R);
-                surface*=lerp(factor,1,night);
+                // Local Telios twilight can arrive pre-lit like Mid. Keep
+                // path extinction and scattering, skip duplicate solar filtering.
+                surface*=lerp(factor,1,lerp(night,1,saturate(ambient.z)));
             }
         }
         // Mineral dust extinction and multiple scattering are baked directly
