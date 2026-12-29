@@ -159,6 +159,13 @@ Keep N31 working and make Telios the second planet using the shared atmosphere r
 - [x] Documented how to add another planet, generate its tables, validate the result and fall back safely if data is missing ([Bruneton/README.md](Bruneton/README.md), [SCIENCE.md](SCIENCE.md)).
 - [ ] Quick follow-up check on next restart: confirm distant `N31` proxy has zero specular reflection from Telios, confirm warm belly bounce at `23 km`, and verify `Ashir` `proxy=True` seam + `N31` belly bounce + `twopass=1` `ASH` bug.
 
+### Telios twilight during ascent
+
+- [x] Reproduce the bright slopes at T13 (151.692° W, 2.872° S). The [fixed-exposure comparison](LIVE.md#telios-twilight-comparison) confirmed that 0.52.14 corrected the view near the pad at −9.36° solar elevation.
+- [ ] Fix the return of direct light on those slopes during ascent. The 5–15 km camera-height fade in `BrunetonOrbit.cs` reduced the shared lighting weight from 100% at 677 m to 27.4% at 11.5 km and 0.7% at 14.5 km. The local sun filter read zero throughout.
+- [ ] Evaluate Noren’s visible disk fraction and atmospheric transmission at each terrain point using Telios’s spherical horizon. Apply these to direct light only. Preserve sky fill, planetshine and station lamps. Match Mid, Far and orbital terrain through their transitions.
+- [ ] Track the same slopes while climbing through 5, 11.5, 15 and 32 km into orbit, then descend. At −9.55° solar elevation the upper edge of Noren should first clear the observer’s geometric horizon near 32 km, ignoring relief and refraction. Recompute for the actual sun angle. Verify the ship can enter sunlight while the slopes below stay in shadow. Repeat at fixed and automatic exposure and check the 1.5 km camera boundary.
+
 **Done when** both planets look consistent from the surface through distant views, neither inherits the other’s atmosphere, and a future supported planet can be added through a profile and data without copying the renderer.
 
 ## 7. Remove the radial air-rush effect
