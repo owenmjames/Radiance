@@ -77,6 +77,14 @@ Shaded terrain, buildings and spacecraft should pick up light from the same sky 
 
 - [x] Investigate warm, sunlit-looking clouds on N31’s night side. `zl.doc()` reads the player vessel's `hc.nighTimeDetected`, keeping clouds on warm daytime `Cloud_alpha_blend_lod` tints in Survey and leaving unlit night tints too bright. Added `CloudLighting.cs` to scale `_TintColor.rgb` (preserving alpha) from the camera's local solar elevation during unified local N31 `Far` draws. Needs live verification after restart.
 
+### First-frame exposure on startup and scene loads
+
+Tester report for 0.52.12 RC1 — the menu planet appears washed out for several seconds on cold launch. Daytime bases and stations can show the same flash after loading.
+
+- [ ] Trace the first visible frames. Log renderer readiness, predicted luminance, the first valid scene histogram, adapted luminance and gain. Check whether a loading screen seeds the meter or the previous view carries over. `Exposure.Evaluate` already seeds its first target immediately, but `ResetMeter()` clears only the histogram filter.
+- [ ] On startup and genuine scene loads, including destinations on the same body, discard stale readbacks and ignore loading screens. Seed adaptation from the new camera’s lighting estimate before the first visible draw. If the estimate is unavailable, use a conservative daylight gain for known sunlit views. Correct once from the first valid scene histogram, then resume normal adaptation. Preserve exposure compensation, the 1× ceiling and ordinary in-flight light changes.
+- [ ] Record cold launch, daylight base and station loads, night-to-day reloads on the same body, and the reverse. Compare the first visible frame with the settled view at a fixed camera angle. Check for clipped terrain, a second brightness jump when metering starts, or an overly dark night arrival.
+
 ## 3. Planetshine from N31, Ashir and Telios
 
 The ambient probe lights ships and stations. Nearby terrain depends on material support. The flight sweeps below measured the separate body lighting contribution. The ambient probe can also light terrain. The opaque N31 globe and both moon globes receive directional light from their neighbours.
