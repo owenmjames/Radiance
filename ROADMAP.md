@@ -1,8 +1,18 @@
 # Radiance roadmap
 
-Work through these milestones in order. The starting point is Radiance 0.45.4. Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon occlusion throughout.
+Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon occlusion throughout.
 
-## Resume here · 0.50.2
+## Current focus · desktop release preparation
+
+The candidate under review is 0.52.11 at `1b67b95` on `feat/vr-hdr-parity`. The public main branch is still at `b83b61a`. Keep the desktop package independent of OpenXR and Survey. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
+
+- [x] Build from a clean Git export with config sync disabled. Run the four Python checks and round-trip the seven desktop files through a local ZIP.
+- [ ] Profile desktop frame times in stable orbit and during descent. Time the 10 s planet, 5 s atmosphere and 1 s air-rush searches separately. The periodic spikes were observed in VR and their cause is unconfirmed.
+- [ ] Resolve the [native regression failures](docs/vr-pacing.md#regression-notes). Check the current LUT generator and lunar rim shader against the fixtures before changing expected values. The optics-only pass covers a subset.
+- [ ] Run a clean desktop flight without OpenXR, the compatibility adapter or Survey. Check new and existing configs, HDR and HUD handoff, cockpit and exterior exposure, N31 dusk and night, Ashir terrain and limb, and Telios descent. Compare against matched captures.
+- [ ] Review the candidate diff against main, document known limitations, then repeat the package checks on the final commit before tagging.
+
+## Checkpoint · 0.50.2
 
 - [x] Measure the full N31 disk, limb and phase colours and apply them to vessel and celestial planetshine.
 - [x] Add matched Ashir tile and globe GPU tests and fix the full-scale colored night limb at its root cause (retired the 12-pixel outlier filter from `Shaders/Bloom.hlsl`).
@@ -193,7 +203,13 @@ Keep Radiance decoupled from obfuscated game symbols so minor *Flight of Nova* p
 - [x] Replace all direct `xo.Planet.*` references (`Opposition.cs`, `PlanetLighting.cs`, `SurveyCamera.cs`) with `bodyName.ToString()` string comparisons.
 - [x] Resolve obfuscated `SgtLandscape` members (`Material` property, batch `int` count, batch `MaterialPropertyBlock`) semantically by type in `Opposition.cs` instead of hardcoding `blyp` / `biub` / `biuj`, with graceful fallback logging if ambiguous or missing.
 - [ ] Keep future milestones (body-to-body planetshine, ship shadows, sun flare, Telios profiles, outpost lights, starfield) free of hardcoded obfuscated class/field names—resolve via serialized field names, types, or shader properties.
-- [ ] Add a brief repackaging checklist (rebuild against updated managed DLLs, check camera stack & shader assumptions, run `live.py` smoke tests across N31/Ashir/Telios) when preparing the first post-patch release.
+### Desktop repackaging checklist
+
+1. Record the game build, commit and mod version. Build a clean checkout with `dotnet build -c Release -p:SkipConfigSync=true` against that game's managed assemblies and StreamingAssets. Rebuild native code and shader bytecode when their inputs change.
+2. Run `python3 -m unittest discover -s tests`, the numerical checks and D3D11 regressions. Verify the camera stack, grader hooks, terrain bindings and both atmospheric profiles after game updates.
+3. Stage only `Radiance.dll` and the six [documented companion files](README.md#install) from `bin/Release/net472` under `BepInEx/plugins/`. Include the Bruneton license. Exclude PDBs, user settings, logs and other mods.
+4. Extract the ZIP into a clean staging directory, verify paths and bytes against the build, and test that extracted copy in game. Use `live.py` for matched N31, Ashir and Telios checks. Restore normal exposure and camera controls.
+5. Verify an upgrade and removal. Record the tested version, archive checksum, incompatibilities and remaining issues in the release notes.
 
 ## Verification for each milestone
 
