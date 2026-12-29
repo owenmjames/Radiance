@@ -39,6 +39,17 @@ class OpticalTables(unittest.TestCase):
                 self.assertTrue((sky[0, 0, :3] == 0).all())
                 self.assertTrue((sky[0, 32, :3] > sky[0, 30, :3]).all())
 
+    def test_finite_star_bakes(self):
+        # Solar-limb-sensitive single-Mie samples (r, mu, nu, mu_s).
+        # The original solar-radius tables give 0.00774 and 0.37158.
+        for world, index, reference in [
+                ("N31", (1, 127, 6, 13), .006981),
+                ("Telios", (24, 127, 7, 5), .31470)]:
+            data = np.memmap(TABLES / (world + ".bin"), mode="r", dtype="<f2",
+                             offset=256 * 64 * 8, shape=(32, 128, 8, 32, 4))
+            self.assertAlmostEqual(float(data[index + (3,)]), reference,
+                                   delta=reference * .01, msg=world)
+
     def test_n31_twilight(self):
         _, _, sky = profile.load_tables(TABLES)
         for altitude in (0, 2.4, 5):

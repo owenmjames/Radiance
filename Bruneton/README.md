@@ -1,4 +1,4 @@
-# Radiance 0.44.0 unified atmosphere
+# Radiance unified atmosphere
 
 See the [Radiance roadmap](../ROADMAP.md) for planned lighting, lens flare and multi-planet work.
 
@@ -34,17 +34,11 @@ Per-world optical constants live in `cbuffer BodyAtmo : register(b2)` (`OrbitSet
 3. Add `<Name>.bin` and `<Name>Sky.bin` to `Radiance.csproj` (`CopyToOutputDirectory`).
 4. Verify in-game from surface through orbit (`live.py status`, `live.py skyinfo`), and confirm no floating globe-shell gap or `Mid`/`Far` `ambientProbe` seam.
 
-### Mineral dust
+### Reference orbit and mineral dust
 
-`generate.sh` runs `dust.py` with Python 3 after generating the original tables. To rebuild only the dust column run `python3 Bruneton/dust.py` from Radiance. Deploy `N31.bin` and the matching `RadianceBloom.dll` together. Restart to reload the table.
+Since 0.52.12 both atmospheres use Noren's angular **radius** at N31's reference orbit. For a uniform blackbody this is `asin(sqrt(F / σ) / T²)` or 0.01380535 rad at 1361 W/m² and 3350 K. The Far shader receives that angle in the second component of `atmoNight` and projects it onto the local horizon as in [Bruneton’s transmittance function](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html). The live photosphere and local hull lighting still follow the actual star distance.
 
-Transmittance alpha stores dimensionless optical depth from each sample to space. The chosen extinction at reference level is 0.011 per model km and density falls exponentially with a 3.5 km scale height. A vertical column has optical depth 0.0385. The shader subtracts the column beyond the visible endpoint, reversing ground rays to keep both samples in the sky domain. Above the model atmosphere it uses the same boundary samples regardless of camera distance.
-
-For upward views the warm tint follows a continuous saturation curve in slant dust optical depth. The dust fraction of combined dust and green-channel air optical depth weakens the tint in thin air. A transition over one characteristic grazing angle (sqrt(2 × 3.5 / 6360) radians below horizontal) retains the prior descending terrain and orbital response. The tint weights are artistic. The density and transmission tables are unchanged.
-
-[Aircraft profiles over the Sahara](https://acp.copernicus.org/articles/24/12161/2024/acp-24-12161-2024.html) provide a qualitative check on the altitude range. Dust mass is distinct from optical extinction. N31’s exponential profile is a game assumption. [Fixed-exposure comparison](../../live-results/dust047/comparison.jpg) shows the original on the left and the revised tint on the right at 6, 8, 12, 25 and 180 km.
-
-Extinction follows Beer–Lambert transmission. The warm color is an approximation that redistributes existing scattered light, with less warmth behind long paths through upper air. Dust is not included in the multiple-scattering solve or the incident sunlight tables. The earlier low-altitude cyan and cloud corrections retain their own fades.
+Run `bash Bruneton/generate.sh n31` and `bash Bruneton/generate.sh telios` from the project root. Each solve writes its matching scattering and irradiance pair. Dust is coupled into all four scattering orders. Skip the obsolete `dust.py` alpha packing step. Validate the results with `python3 -m unittest discover -s tests` and the D3D11 Far sunset test before replacing the installed set.
 
 ## Unified N31 experiment
 

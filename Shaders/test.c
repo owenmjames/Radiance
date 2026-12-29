@@ -5,6 +5,7 @@ int _fltused;
 #include "bytecode.h"
 __declspec(dllimport) void SetWhiteBalance(float,float,float);
 __declspec(dllimport) HRESULT OrbitReload(void*,const unsigned char*,int);
+__declspec(dllimport) HRESULT OrbitSetAtmo(void*,const float*);
 __declspec(dllimport) void *SceneQueue(ID3D11Texture2D*,ID3D11Texture2D*,const float*);
 __declspec(dllimport) void *SolarQueue(ID3D11Texture2D*,const float*);
 __declspec(dllimport) void RetainBloom(ID3D11Texture2D*);
@@ -209,12 +210,14 @@ void mainCRTStartup(void) {
     FILE *tables=fopen("N31.bin","rb");
     if(!tables || fread(lut,1,8519680,tables)!=8519680) ExitProcess(13);
     fclose(tables);
-    // Half-float alpha holds vertical, half-tangent and full-tangent
-    // dust optical depths. Reject a stale or incorrectly packed table.
-    Half vertical=((Half*)lut)[3], tangent=((Half*)lut)[255*4+3];
-    if(vertical<0x28e0 || vertical>0x2900 || tangent<0x4000 ||
-       tangent>0x4040 || ((Half*)lut)[256*64*4-1]!=tangent+1024)
-        ExitProcess(67);
+    // Coupled dust lives in RGB. Check the vertical Beer-Lambert
+    // transmission for N31 and its much stronger grazing extinction.
+    const Half *tr=(Half*)lut;
+    const int zenith[]={0x3af8,0x3a60,0x398c};
+    for(int c=0;c<3;c++)
+        if(tr[c]<zenith[c]-2 || tr[c]>zenith[c]+2) ExitProcess(67);
+    if(tr[255*4]<0x1876 || tr[255*4]>0x187e ||
+       tr[255*4+1]>=tr[255*4] || tr[255*4+2]>=tr[255*4+1]) ExitProcess(67);
     tables=fopen("N31Sky.bin","rb");
     if(!tables || fread(lut+8519680,1,8192,tables)!=8192) ExitProcess(47);
     fclose(tables);
@@ -224,9 +227,33 @@ void mainCRTStartup(void) {
     if(SUCCEEDED(OrbitReload(orbit,unifiedPS,sizeof unifiedPS-1)))ExitProcess(66);
     CHECK(OrbitReload(orbit,unifiedPS,sizeof unifiedPS));
     void (*sky)(int,void*)=OrbitCallback();
+    // Direct-only view, nadir at 760 km. At half a radius below the
+    // horizon Bruneton's smoothstep gives 5/32 of grazing transmission.
+    // The old 0.004675 rad disk gave zero here. Also test the native
+    // fallback and a different packet radius to catch a hardcoded width.
+    {
+        float air[12]={6360,6460,100,1282000,.72f,.451432f,.18905f,1,1,0,0,0};
+        float nadir[40]={0,0,7120,-1, 1,0,0,1, 0,0,-1,1, 0,0,0,0, 0,0,0,12};
+        for(int i=0;i<3;i++) {
+            if(i) {
+                air[9]=i==1 ? .004675f : .0138053485f;
+                CHECK(OrbitSetAtmo(orbit,air));
+            }
+            nadir[6]=-.0138053485f*.5f;
+            nadir[4]=__builtin_sqrtf(1-nadir[6]*nadir[6]);
+            sky(0,OrbitQueue40(orbit,nadir));
+            ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+            D3D11_MAPPED_SUBRESOURCE m;
+            CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+            int red=SAMPLE(256,256,0);
+            ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+            printf("Far sunset packet %d red=%x\n",i,red);fflush(NULL);
+            if(i==1 ? red!=0 : (red<0x1c7d || red>0x1c8d)) ExitProcess(99);
+        }
+    }
     Half reference[2];
-    // Grazing lunar ray. Reject red and blue spikes only against matching
-    // night terrain. Preserve foreground objects and a sunward silhouette.
+    // Grazing lunar ray. A silhouette outside the sphere must survive on
+    // both sides. Never borrow a colour from terrain twelve pixels away.
     {
         float rim[40]={1,0,-1,-1, -1,0,0,1, 0,0,1,.1f, .001f,0,0,0, 0,0,0,61};
         UINT saved[6];
@@ -243,8 +270,8 @@ void mainCRTStartup(void) {
             ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
             D3D11_MAPPED_SUBRESOURCE m;
             CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
-            int expected=day ? 0x4000 : 0x3000;
-            if(SAMPLE(12,0,0)!=expected || SAMPLE(13,0,2)!=expected || SAMPLE(14,0,0)!=0x4000) ExitProcess(88);
+            for(int x=12;x<=14;x++)for(int c=0;c<4;c++)
+                if(SAMPLE(x,0,c)!=pixels[0][x][c]) ExitProcess(88);
             ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
         }
         for(int x=0;x<3;x++) {
@@ -642,8 +669,8 @@ void mainCRTStartup(void) {
         CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
         int r=SAMPLE(256,256,0),b=SAMPLE(256,256,2);
         printf("orbit %d center=%x/%x limb=%x corner=%x\n",k,r,b,SAMPLE(426,256,2),SAMPLE(0,511,2));fflush(NULL);
-        if((k<14 && SAMPLE(0,511,2)!=pixels[511][0][2]) || SAMPLE(256,256,3)!=0x3800 ||
-           (!k && (r>=b || !r || SAMPLE(426,256,2)<=b)) || (k==1 && b>0x2400) ||
+        if((k<14 && SAMPLE(0,511,2)!=pixels[511][0][2]) || SAMPLE(256,256,3)!=pixels[256][256][3] ||
+           (!k && (r<=b || !b || SAMPLE(426,256,2)<=r)) || (k==1 && b>0x2400) ||
            (k==2 && b!=0) || (k==3 && b==0x3800)) ExitProcess(16);
         if(k>=8 && k<=10) {
             FILE *profile=fopen(k==8?"profile.bin":k==9?"shadow.bin":"sunset.bin","wb");

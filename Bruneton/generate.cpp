@@ -84,7 +84,13 @@ int main(int argc, char **argv){
  fprintf(stderr,"%s R=%.1fkm T=%.1fkm H_ray=%.1fkm rayScale=%.4f O3=%.0fDU H_dust=%.1fkm tau550=%.3f g=%.2f\n",
    p->name, p->bottom_m*0.001, p->top_m*0.001, p->ray_scale_m*0.001, p->ray_factor,
    p->ozone_du, p->dust_scale_m*0.001, p->dust_tau_550, p->mie_g);
- Model m(wavelengths,flux,.004675,p->bottom_m,p->top_m,
+ // Same reference geometry as StellarDisk.Radius(T) / ReferenceDistance.
+ // Both worlds orbit Noren at approximately the N31 reference distance.
+ constexpr double temperature = 3350.0, sigma = 5.670374419e-8;
+ const double angular_radius = std::asin(std::sqrt(1361.0 / sigma) / (temperature * temperature));
+ fprintf(stderr, "Noren angular radius %.10f rad (diameter %.6f deg)\n",
+         angular_radius, 360.0 * angular_radius / M_PI);
+ Model m(wavelengths,flux,angular_radius,p->bottom_m,p->top_m,
    {{0,1,-1./p->ray_scale_m,0,0}},ray,{{0,1,-1./p->dust_scale_m,0,0}},mie,ext,p->mie_g,
    {{25000,0,0,1./15000,-2./3},{0,0,0,-1./15000,8./3}},absorption,ground,120*M_PI/180,1000,3,true,false);
  m.Init(4);

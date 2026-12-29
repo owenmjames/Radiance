@@ -170,7 +170,7 @@ float3 globeShine(float3 rgb, float3 n, float mu) {
 cbuffer BodyAtmo : register(b2) {
     float4 atmoGeom;  // x=bottomKm, y=topKm, z=shellKm (top-bottom), w=H2=(top^2-bottom^2)
     float4 atmoOpt;   // x=mieG, y=extrapG, z=extrapB, w=airglowScale
-    float4 atmoNight; // x=nightScatterScale, y=unused, z=unused, w=unused
+    float4 atmoNight; // x=nightScatterScale, y=baked angular radius of Noren (rad)
 };
 Texture2D<float4> transmission : register(t2);
 Texture3D<float4> scattering : register(t3);
@@ -226,7 +226,12 @@ void surfaceIllumination(float3 pointKm,float3 star,out float3 direct,out float3
     float mu=clamp(dot(pointKm,star)/radius,-1,1);
     float rho=sqrt(max(0,(radius-bottom)*(radius+bottom)));
     float horizon=-rho/radius;
-    float disk=smoothstep(horizon-.004675,horizon+.004675,mu);
+    // Match Bruneton GetTransmittanceToSun, including the projection
+    // of the stellar half-angle onto the cosine axis above the ground.
+    // Older packets and standalone GPU tests leave the second slot zero.
+    float alpha=atmoNight.y>0 ? atmoNight.y : .0138053485;
+    float halfWidth=alpha*bottom/radius;
+    float disk=smoothstep(-halfWidth,halfWidth,mu-horizon);
     direct=toSpace(radius,max(-rho,radius*mu)).rgb*disk;
     sky=skyIrradiance.SampleLevel(linearClamp,
         float2(texel(.5+.5*mu,64),texel((radius-bottom)/shell,16)),0).rgb;

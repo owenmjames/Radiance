@@ -104,7 +104,7 @@ namespace Radiance
             MassSolar = config.Bind("NorenStar", "StarMassSolar", 0.34f,
                 "NOREN_STAR mass in solar masses for planetary orbit velocities/periods. " +
                 "0.34 M_sun = empirical M3.2V main-sequence mass (Pecaut & Mamajek 2013); 1.0 restores stock periods.");
-            TemperatureK = config.Bind("NorenStar", "StarTemperatureK", 3350f,
+            TemperatureK = config.Bind("NorenStar", "StarTemperatureK", StellarDisk.ReferenceTemperature,
                 "Blackbody effective temperature (K) used to tint NOREN_STAR sunlight. " +
                 "3350 K = M3.2V, 4600 K = K4V, 5772 K = Earth Sun (G2V). Set 0 to keep stock light color.");
             SpectrumStrength = config.Bind("NorenStar", "StarSpectrumStrength", 1.0f,

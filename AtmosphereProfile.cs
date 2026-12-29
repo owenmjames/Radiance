@@ -60,7 +60,7 @@ namespace Radiance
         {
             BottomKm, TopKm, ShellKm, H2,
             MieG, ExtrapG, ExtrapB, AirglowScale,
-            NightScatterScale, 0f, 0f, 0f
+            NightScatterScale, StellarDisk.BakedAngularRadius, 0f, 0f
         };
 
         public static readonly AtmosphereProfile N31 = new AtmosphereProfile(

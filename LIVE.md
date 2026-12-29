@@ -166,7 +166,7 @@ y=638.50 gave stock peak channel values 0, 0, 252, 11, 11, 11, 11,
 201, 0. The replacement gave 228, 230, 234, 236, 237, 236, 235, 232,
 228. Omitting Kalden gave zero. These are post-grade measurements,
 not physical flux. Run the independent kernel checks with
-`mcs -define:PLANET_FLUX_TEST -out:/tmp/flux.exe PlanetFlux.cs StellarDisk.cs tests/PlanetFluxTest.cs && mono /tmp/flux.exe`.
+`mcs -define:PLANET_FLUX_TEST -out:/tmp/flux.exe PlanetFlux.cs StellarDisk.cs AtmosphereProfile.cs tests/PlanetFluxTest.cs && mono /tmp/flux.exe`.
 
 For a desktop distance study, aim into clear sky and use `pointview 15`
 to project the N31 system at 15 Gm with the same point renderer.

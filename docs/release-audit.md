@@ -1,6 +1,6 @@
 # Radiance 0.52.12 release audit
 
-This is a test candidate. Desktop runs independently of OpenXR. No new render passes, shader binaries, LUTs, runtime colour profiles, exposure settings or quality reductions are part of this change.
+This is a test candidate. Desktop runs independently of OpenXR. Both atmosphere bakes and the unified shader now use Noren’s reference angular radius. The render passes, runtime colour profiles, exposure settings and quality levels are unchanged.
 
 ## N31 twilight
 
@@ -29,19 +29,23 @@ N31 still gamma-encodes this fill and scales it by 0.35 before projection into t
 
 - **Noren.** At 15.8602 million km, the assumed 1361 W/m² and 3350 K give a blackbody radius of 218,949 km, diameter 1.582° and luminosity 4.302 × 10²⁴ W. The Kepler period for 0.34 solar masses is 21.62 days. These are consistent with the [IAU nominal solar scale](https://arxiv.org/abs/1510.06262) and roughly between the M3 and M3.5 entries in [Mamajek's dwarf sequence](https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt). Mass alone does not fix luminosity. Orbital period changes do not establish that every stock gravitational calculation uses the new mass.
 - **Atmospheres.** The 440, 550 and 680 nm Planck ratios are 0.4331, 1 and 1.5425. Both packaged tables agree with vertical Beer–Lambert extinction and the half versus full grazing chord test. Three wavelengths and four scattering orders approximate transport. Optical depths, composition and dust heights are assumptions. The tables retain their baked spectrum under live temperature changes.
-- **Sunset and eclipses.** The projected disk and local direct light use distance-dependent size. The generator and Far surface still use 0.004675 rad versus Noren's 0.013805 rad at N31. The scene eclipse uses a softened cylinder. These approximations can disagree at contact. A consistent change requires rebaking both worlds, revisiting Far illumination and comparing twilight in matched captures. The flare's ghosts and rays are an artistic lens response.
+- **Sunset and eclipses.** Both four-order tables and the Far terrain shader now use 0.01380535 rad at the reference orbit. The projected disk and local direct light retain their live distance dependence. The bake assumes one reference distance for both N31 and Telios. It cannot follow runtime temperature changes. The Far path approximates partial cover using Bruneton’s projected smoothstep. The scene eclipse uses a softened cylinder, so exact contact timing can differ. The flare’s ghosts and rays are an artistic lens response.
 - **Reflections.** The albedo conversion and phase law are the diffuse-sphere limit described by [Sudarsky et al.](https://arxiv.org/pdf/astro-ph/0501109). They assume a Lambertian reflector. Moon and planet albedos, sparse sampling, two-source limits, the terrain floor and point-spread filter constrain accuracy. The [Bruneton lookup mapping](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html) requires distinct ground and shell normals, correct half-texture orientation and texel centres. The repaired offline calculator uses equal-solid-angle rays and the bake's 120° zenith limit. Its normalized full disk is 1.425/0.910/0.638 versus the frozen 1.339/0.929/0.707. Compare with an ungraded render before adopting it. The Lambertian desert here is an approximation to textured terrain.
 - **Surface response.** [Lunar opposition brightening](https://ntrs.nasa.gov/citations/19930054699) motivates the narrow and broad lobes. Their amplitudes and widths are fits. They omit finite-star convolution, important when the stellar radius exceeds Ashir's narrow 0.65° half-width. No measured photometric fit for these fictional bodies is claimed.
 - **Night appearance.** [Earth airglow](https://science.nasa.gov/earth/earth-observatory/airglow-over-the-indian-ocean-147367/) motivates the layers. The shell compresses real emission altitudes. Colour, brightness, cloud dimming, outpost visibility floors and the 1× gain cap are display choices. The 0.75 daylight balance is a preference. Because SunUp is already clamped to [0,1], the current smoothstep over [−0.08,0.15] retains about 28% of that setting at night. That changes hue and cannot generate light on black by itself.
 
 ## Regression status
 
-Run `python3 -m unittest discover -s tests` with NumPy, the C# meter, reflected-colour and flux fixtures, and the D3D11 suite. The GPU harness at the previous commit and this candidate uses identical renderer binaries. The full suite remains **red**. The normal run stops at 67. A temporary reporting build recorded subsequent failures without treating them as passes.
+Run `python3 -m unittest discover -s tests` with NumPy, the C# meter, reflected-colour and flux fixtures, and the D3D11 suite. The full D3D11 suite remains **red**. The unmodified 0.52.11 harness stopped at 67. The updated harness stops at 26. A temporary reporting build recorded subsequent failures on both versions without treating them as passes.
+
+### Solar radius comparison
+
+The generator ran from pinned Bruneton revision `34f14e745cff948f4ca3157d1b62a445ffa7286f` for both worlds. Transmission was byte-identical across the change, as was noon ground sky irradiance. The old and new native builds differ in only one compiled shader, `unifiedPS`. The GPU direct-light test places the centre of the star half a Noren radius below the surface horizon. It checks grazing red transmission times 5/32 from the projected smoothstep before sRGB encoding. The reference packet and native fallback returned FP16 `0x1c84`. The previous radius returned zero. The direct-light test also runs with the old radius to check that changing the packet has an effect.
 
 | Checks | Finding |
 | --- | --- |
-| 67, 88 | Pre-coupled dust alpha and the retired lunar pixel suppression filter are still expected. RGB transmission is now tested separately. |
-| 16 | The solar fixture leaves alpha 1 while the following fixture assumes 0.5. The RGB comparison also expects a blue-dominant centre. |
+| 67, 88 | Replaced the legacy dust alpha check with RGB zenith and grazing checks. The retired lunar fringe filter is now covered by checking that all channels outside the silhouette survive unchanged. |
+| 16 | The solar fixture leaves alpha 1. The atmosphere check now compares against its actual input and checks the warmer centre and bright blue limb. |
 | 26, 37, 43, 44, 48, 57, 62, 63 | Legacy brightness bounds, pre-dust palette or blue-dominant irradiance assumptions conflict with the warm bake. Verify against independent references before replacing the expectations. |
 | 35 | The legacy near-horizon test returned slightly more blue at 250 m than at 1 km (FP16 0x3163 vs 0x3153). Investigate short-path precision separately. The unified 3 km versus 30 km ordering passed. |
 
