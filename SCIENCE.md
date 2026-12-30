@@ -135,6 +135,14 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     the linearly interpolated table over the sphere. The phase average assumes
     the full disk even when the separate horizon visibility term fades.
     Regenerate with `python3 tools/mie_phase.py n31` and `python3 tools/mie_phase.py telios`.
+  - Local terrain shadows are approximated in the unified camera passes.
+    For rays that hit the ground sphere or closer geometry, cap the Mie
+    forward peak at the phase value 20° from Noren. The broad dust haze
+    and molecular scattering remain visible. This uses the existing depth
+    result and one phase lookup. It can understate sunlit haze in front of
+    a distant ridge. The cap fades out from 100 to 145 km altitude.
+    Run the native test with `RADIANCE_MIE_ONLY=1` for N31 and also set
+    `RADIANCE_TELIOS_ONLY=1` for Telios.
   - **Phase LUT (`Bruneton/N31Mie.bin`):** `256 × 4` float32 `(R, G, B, 0)`
     parameterized uniformly in `u = sin(θ/2)`, normalized to unit integral per
     channel, bound to `t8` (`atmoNight.z = 1`). Above `120°`, coherent spherical

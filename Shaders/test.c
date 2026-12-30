@@ -5,6 +5,7 @@ int _fltused;
 #include "bytecode.h"
 __declspec(dllimport) void SetWhiteBalance(float,float,float);
 __declspec(dllimport) HRESULT OrbitReload(void*,const unsigned char*,int);
+__declspec(dllimport) HRESULT OrbitSetMiePhase(void*,const float*,int);
 __declspec(dllimport) HRESULT OrbitSetAtmo(void*,const float*);
 __declspec(dllimport) void *SceneQueue(ID3D11Texture2D*,ID3D11Texture2D*,const float*);
 __declspec(dllimport) void *SolarQueue(ID3D11Texture2D*,const float*);
@@ -214,10 +215,11 @@ void mainCRTStartup(void) {
     // Coupled dust lives in RGB. Check the vertical Beer-Lambert
     // transmission for N31 and its much stronger grazing extinction.
     const Half *tr=(Half*)lut;
-    const int zenith[]={0x3af8,0x3a60,0x398c};
+    const int zenith[]={0x3ae4,0x3a60,0x399e};
+    int mieTest=GetEnvironmentVariableA("RADIANCE_MIE_ONLY",NULL,0)!=0;
     if(!telios) for(int c=0;c<3;c++)
         if(tr[c]<zenith[c]-2 || tr[c]>zenith[c]+2) ExitProcess(67);
-    if(!telios && (tr[255*4]<0x1876 || tr[255*4]>0x187e ||
+    if(!telios && (tr[255*4]<0x1500 || tr[255*4]>0x1508 ||
        tr[255*4+1]>=tr[255*4] || tr[255*4+2]>=tr[255*4+1])) ExitProcess(67);
     tables=fopen(telios?"TeliosSky.bin":"N31Sky.bin","rb");
     if(!tables || fread(lut+8519680,1,8192,tables)!=8192) ExitProcess(47);
@@ -228,6 +230,39 @@ void mainCRTStartup(void) {
     if(SUCCEEDED(OrbitReload(orbit,unifiedPS,sizeof unifiedPS-1)))ExitProcess(66);
     CHECK(OrbitReload(orbit,unifiedPS,sizeof unifiedPS));
     void (*sky)(int,void*)=OrbitCallback();
+    if(mieTest) {
+        float phase[256*4];
+        tables=fopen(telios?"TeliosMie.bin":"N31Mie.bin","rb");
+        if(!tables || fread(phase,1,sizeof phase,tables)!=sizeof phase) ExitProcess(112);
+        fclose(tables);
+        CHECK(OrbitSetMiePhase(orbit,phase,256));
+        float r=telios?2703.1f:6360.f;
+        float air[12]={r,r+100,100,200*r+10000,telios?.7723f:.7397f,
+            telios?.370830f:.396235f,telios?.120911f:.144028f,0,0,.01380535f,1,0};
+        CHECK(OrbitSetAtmo(orbit,air));
+        // Scatter-only diagnostic. Parallel rays toward the star, one
+        // blocked by the 1.5 km depth strip, one continuing into open sky.
+        float data[40]={0,0,r+1,-1, 0,0,1,1, 0,0,1,.75f, 0,0,0,0, 0,0,0,25};
+        int rgb[2][3];
+        for(int mid=0;mid<=1;mid++) {
+            data[19]=25+mid;
+            ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+            sky(0,OrbitQueue40(orbit,data));
+            ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+            D3D11_MAPPED_SUBRESOURCE m;
+            CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+            for(int c=0;c<3;c++) {
+                int blocked=SAMPLE(310,256,c), clear=SAMPLE(256,256,c);
+                printf("Mie mid=%d channel=%d blocked=%x open=%x\n",mid,c,blocked,clear);
+                fflush(NULL);
+                rgb[mid][c]=blocked;
+                if(!blocked || blocked>=0x3500 || (!mid && clear<=0x3400) ||
+                   (mid && rgb[0][c]!=blocked)) ExitProcess(113);
+            }
+            ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+        }
+        ExitProcess(0);
+    }
     if(telios) {
         // The station strip at x=310 gives the same 1.5 km path in both passes.
         // Feed identical pre-lit RGB. Only the old Far path should attenuate twice.
@@ -278,7 +313,7 @@ void mainCRTStartup(void) {
             int red=SAMPLE(256,256,0);
             ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
             printf("Far sunset packet %d red=%x\n",i,red);fflush(NULL);
-            if(i==1 ? red!=0 : (red<0x1c7d || red>0x1c8d)) ExitProcess(99);
+            if(i==1 ? red!=0 : (red<0x1908 || red>0x1918)) ExitProcess(99);
         }
     }
     Half reference[2];

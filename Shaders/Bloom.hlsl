@@ -373,8 +373,16 @@ float4 atmosphere(Varying v, out float z, bool unified) {
     float phase=0.0596831037*(1+nu*nu);
     float3 miePhase;
     if(atmoNight.z>0) {
-        // Exact Bohren-Huffman Lorenz-Mie phase LUT parameterized by sin(theta/2).
+        // Disk-averaged Lorenz-Mie phase indexed by sin(theta/2).
         float u=sqrt(saturate(0.5*(1-nu)));
+        // Bruneton knows the spherical horizon but misses shadows cast
+        // by local relief into the dust ahead of a depth hit. Limit only
+        // the forward lobe to its broad haze value at 20 degrees. Fade
+        // back to the full phase above the atmosphere for orbital views.
+        if(unified && (ground || clipped)) {
+            float local=1-smoothstep(shellKm,shellKm+45,radius-R);
+            u=lerp(u,max(u,0.17364818),local); // sin(20 deg / 2)
+        }
         miePhase=miePhaseLut.SampleLevel(linearClamp,float2(texel(u,256),0.5),0).rgb;
     } else {
         float g=atmoOpt.x;
