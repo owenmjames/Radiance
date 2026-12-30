@@ -66,6 +66,10 @@ namespace Radiance
             NightScatterScale, StellarDisk.BakedAngularRadius, hasMiePhaseLut ? 1f : 0f, 0f
         };
 
+        // N31 Earth-analog N2/O2 desert world with Saharan-like mineral dust:
+        //   exact Bohren-Huffman Lorenz-Mie phase LUT (N31Mie.bin,
+        //   r_eff = 1.5 um, v_eff = 0.4, n = 1.52, k = 0.0050/0.0025/0.0010),
+        //   H_dust = 3.5 km, tau_550 = 0.09, under M3.2V 3350 K NOREN_STAR.
         public static readonly AtmosphereProfile N31 = new AtmosphereProfile(
             code: "N31",
             displayName: "N31",
@@ -73,9 +77,9 @@ namespace Radiance
             skyFile: "N31Sky.bin",
             bottomKm: 6360f,
             topKm: 6460f,
-            mieG: 0.72f,
-            extrapG: 0.451432f,
-            extrapB: 0.18905f,
+            mieG: 0.7397f,
+            extrapG: 0.396235f,
+            extrapB: 0.144028f,
             airglowScale: 1f,
             nightScatterScale: 1f,
             hasClouds: true,
@@ -83,7 +87,8 @@ namespace Radiance
             skyFillScale: 1f,
             orbitFadeKm: 150f,
             legacyMinKm: 110f,
-            globeMaxOffsetKm: 14f);
+            globeMaxOffsetKm: 14f,
+            miePhaseFile: "N31Mie.bin");
 
         // Telios thin CO2/dust atmosphere matching TeliosAtmoFix rebalance:
         //   rho0 = 0.01993 kg/m^3, H = 8.0 km, zero ozone, dust tau_550 = 0.045,

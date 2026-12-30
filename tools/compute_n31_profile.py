@@ -112,8 +112,10 @@ def to_gamma_norm(lin_rgb):
     return g / max(y, 1e-9)
 
 
-def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.72, star_rgb=(1.542, 1.000, 0.433)):
+def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.7397, star_rgb=(1.542, 1.000, 0.433)):
     tr, sc, sky = load_tables(directory)
+    mie_lut_path = directory / "N31Mie.bin"
+    mie_lut = np.fromfile(mie_lut_path, dtype=np.float32).reshape(256, 4)[:, :3] if mie_lut_path.exists() else None
     # All arrays are in (R=680nm, G=550nm, B=440nm) order matching N31.bin.
     albedo = np.array(albedo_rgb, dtype=np.float64)
     star = np.array(star_rgb, dtype=np.float64)
@@ -141,8 +143,8 @@ def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.7
     tr_view = transmittance_to_space(tr, R, mu_view)
 
     # Ratio for Mie extrapolation matching Bloom.hlsl aerosols(s)
-    # Using exact spectral ratio from v5/M3.2V generate.cpp: (1, 0.451432, 0.18905)
-    mie_ratio = np.array([1.0, 0.451432, 0.18905])
+    # Using exact spectral ratio from N31 Mie generate.cpp: (1, 0.396235, 0.144028)
+    mie_ratio = np.array([1.0, 0.396235, 0.144028])
 
     rows = []
     for phase_deg in (0, 45, 90, 125):
@@ -165,11 +167,17 @@ def compute_profile(directory: Path, albedo_rgb=(0.345, 0.156, 0.072), g_mie=0.7
         ms_top = np.clip(top_x * sx + top_z * sz, -1.0, 1.0)
         s_raw = scattering_top(sc, -mu_top, ms_top, nu)
         ray_phase = 0.0596831037 * (1.0 + nu * nu)
-        mie_phase = ray_phase * 2.0 * (1.0 - g_mie * g_mie) / (
-            (2.0 + g_mie * g_mie) * np.maximum(1.0 + g_mie * g_mie - 2.0 * g_mie * nu, 0.04) ** 1.5
-        )
+        if mie_lut is not None:
+            u = np.sqrt(np.clip(0.5 * (1.0 - nu), 0.0, 1.0)) * 255.0
+            i0 = np.minimum(254, np.floor(u).astype(int))
+            frac = (u - i0)[..., None]
+            mie_phase = mie_lut[i0] * (1.0 - frac) + mie_lut[i0 + 1] * frac
+        else:
+            mie_phase = (ray_phase * 2.0 * (1.0 - g_mie * g_mie) / (
+                (2.0 + g_mie * g_mie) * np.maximum(1.0 + g_mie * g_mie - 2.0 * g_mie * nu, 0.04) ** 1.5
+            ))[..., None]
         mie = s_raw[..., :3] * (s_raw[..., 3:4] / np.maximum(s_raw[..., 0:1], 1e-6)) * mie_ratio
-        scat = np.maximum(0.0, s_raw[..., :3] * ray_phase[..., None] + mie * mie_phase[..., None])
+        scat = np.maximum(0.0, s_raw[..., :3] * ray_phase[..., None] + mie * mie_phase)
 
         radiance = ground_rad * tr_view + scat
         row = []

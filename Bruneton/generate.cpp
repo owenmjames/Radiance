@@ -28,12 +28,14 @@ int main(int argc, char **argv){
  // Reference wavelengths are 440, 550 and 680 nm.
  // NOREN_STAR main-sequence M3.2V Planck blackbody (3350 K, L=0.01124 L_sun,
  // M~0.34 M_sun, giving 1.00 S_earth at N31's 0.10602 AU orbit).
+ // Saharan-like mineral dust from tools/mie_phase.py n31
+ // (r_eff=1.5 um, v_eff=0.4, n=1.52, k=0.0050/0.0025/0.0010; H=3.5 km, tau_550=0.09).
  const Profile n31 = {
    "N31", "N31.bin", "N31Sky.bin",
    6360000.0, 6460000.0,
    8000.0, 1.0, 300.0,
-   3500.0, 0.09, 0.45,
-   {0.86, 0.93, 0.97}, 0.72,
+   3500.0, 0.09, -0.1361,
+   {0.8471, 0.9260, 0.9717}, 0.7397,
    {0.16, 0.21, 0.26},
    {0.433, 1.00, 1.542}
  };

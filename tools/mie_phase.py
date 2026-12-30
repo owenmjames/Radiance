@@ -19,14 +19,36 @@ import struct
 import sys
 
 SAMPLES = 256
-# (name, wavelength_um, refractive_index)
-BANDS = (
-    ("R", 0.680, complex(1.50, 0.0018)),
-    ("G", 0.550, complex(1.50, 0.0060)),
-    ("B", 0.440, complex(1.50, 0.0150)),
-)
-R_EFF = 1.5
-V_EFF = 0.3
+PROFILES = {
+    "telios": {
+        "out": "TeliosMie.bin",
+        "r_eff": 1.5,
+        "v_eff": 0.3,
+        "dr": 0.08,
+        "r_max": 8.0,
+        "bands": (
+            ("R", 0.680, complex(1.50, 0.0018)),
+            ("G", 0.550, complex(1.50, 0.0060)),
+            ("B", 0.440, complex(1.50, 0.0150)),
+        ),
+    },
+    # Saharan-like mineral dust (Dubovik et al. 2002 AERONET; Di Biagio et al. 2019).
+    "n31": {
+        "out": "N31Mie.bin",
+        "r_eff": 1.5,
+        "v_eff": 0.4,
+        "dr": 0.04,
+        "r_max": 14.0,
+        "bands": (
+            ("R", 0.680, complex(1.52, 0.0010)),
+            ("G", 0.550, complex(1.52, 0.0025)),
+            ("B", 0.440, complex(1.52, 0.0050)),
+        ),
+    },
+}
+BANDS = PROFILES["telios"]["bands"]
+R_EFF = PROFILES["telios"]["r_eff"]
+V_EFF = PROFILES["telios"]["v_eff"]
 
 
 def mie_ab(nmax, m, x):
@@ -82,14 +104,17 @@ def mie_single(m, x, mus):
     return qext, qsca, g, p
 
 
-def integrate_size_dist(lam_um, m, mus):
-    alpha = (1.0 - 3.0 * V_EFF) / V_EFF
-    b = R_EFF * V_EFF
-    dr = 0.08
+def integrate_size_dist(lam_um, m, mus, r_eff=None, v_eff=None, dr=0.08, r_max=8.0):
+    if r_eff is None:
+        r_eff = R_EFF
+    if v_eff is None:
+        v_eff = V_EFF
+    alpha = (1.0 - 3.0 * v_eff) / v_eff
+    b = r_eff * v_eff
     cext = csca = cg = 0.0
     p_acc = [0.0] * len(mus)
     r = 0.06
-    while r <= 8.0:
+    while r <= r_max:
         w = (r ** alpha) * math.exp(-r / b) * dr
         area = math.pi * r * r
         qe, qs, g, p = mie_single(m, 2.0 * math.pi * r / lam_um, mus)
@@ -111,9 +136,16 @@ def integrate_size_dist(lam_um, m, mus):
 
 
 def main():
-    out_path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else (
-        pathlib.Path(__file__).resolve().parent.parent / "Bruneton" / "TeliosMie.bin"
+    args = sys.argv[1:]
+    profile_name = "telios"
+    if args and args[0] in PROFILES:
+        profile_name = args.pop(0)
+    cfg = PROFILES[profile_name]
+    out_path = pathlib.Path(args[0]) if args else (
+        pathlib.Path(__file__).resolve().parent.parent / "Bruneton" / cfg["out"]
     )
+    print(f"Profile '{profile_name}': r_eff={cfg['r_eff']} um, v_eff={cfg['v_eff']}, "
+          f"dr={cfg['dr']} um, r_max={cfg['r_max']} um")
     # Texel centers for linear sampling on [0, 1] matching Bloom.hlsl texel(u, 256).
     mus = []
     for i in range(SAMPLES):
@@ -121,8 +153,10 @@ def main():
         mus.append(1.0 - 2.0 * u * u)
 
     results = {}
-    for name, lam, m in BANDS:
-        ce, cs, w0, g, p, norm = integrate_size_dist(lam, m, mus)
+    for name, lam, m in cfg["bands"]:
+        ce, cs, w0, g, p, norm = integrate_size_dist(
+            lam, m, mus, r_eff=cfg["r_eff"], v_eff=cfg["v_eff"],
+            dr=cfg["dr"], r_max=cfg["r_max"])
         results[name] = (ce, cs, w0, g, p, norm)
         print(f"{name} ({int(lam*1000)}nm): Cext={ce:.4e} omega0={w0:.4f} g={g:.4f} "
               f"P(0)={p[0]:.3f} P(180)={p[-1]:.4f} integral={norm:.5f}")

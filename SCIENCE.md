@@ -95,14 +95,14 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     driving exposure up to `MaxGain` in cockpit view.
   - **Future bodies:** Per-body Bruneton profiles (e.g., Telios in Milestone 6)
     should share `NOREN_STAR`'s spectrum rather than assuming Earth's G2V curve.
-  - **M3.2V `N31` LUT bake stats:** `sunlight = {0.433, 1.00, 1.542}` baked
-    directly into the 4-order solve (same mineral-dust parameters as `v5`).
-    `tr zenith = [0.8711, 0.7969, 0.6934]` (optical depth unchanged), `sc max =
-    [1.9219, 1.3662, 0.7612, 1.0703]`, `0` NaN/Inf. `N31Sky.bin`: noon
-    `(1.000, 0.814, 0.497)` (warm golden-peach sky dome, vs `v5` blue
-    `(0.681, 0.807, 1.000)`), low sun `(1.000, 0.494, 0.278)` (amber-copper
-    sunset). *(Note: `ReflectedColour.Profile` should be re-measured after
-    finalizing chromatic adaptation.)*
+  - **M3.2V `N31` LUT bake stats (Saharan mineral dust):** `sunlight = {0.433, 1.00, 1.542}` baked
+    directly into the 4-order solve with exact Bohren–Huffman dust parameters
+    below (`H_dust = 3.5 km`, `τ₅₅₀ = 0.09`, `g = 0.7397`).
+    `tr zenith = [0.8613, 0.7969, 0.7021]`, `tr horiz = [0.0012, 0.0001, 0.0]`,
+    `sc max = [1.9609, 1.3652, 0.7607, 1.0977]`, `0` NaN/Inf. `N31Sky.bin`: noon
+    `(1.000, 0.746, 0.438)` (raw `[0.1790, 0.1335, 0.0784]`), low sun
+    `(1.000, 0.602, 0.313)`. *(Note: `ReflectedColour.Profile` should be
+    re-measured after finalizing chromatic adaptation.)*
 - **Reference body:** N31 (`NVA-31`) is an Earth-scale desert world (~12,700 km
   diameter) whose Flight of Nova atmospheric density profile is modeled on
   Earth (breathable N₂/O₂ analog, ~78% N₂ / ~21% O₂, ~1% Ar/trace gases).
@@ -113,16 +113,28 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     scaled uniformly to the rendered planet radius.
   - Rayleigh scale height `8.0 km`; ozone absorption profile (300 DU,
     centered at 25 km, 15 km half-width).
-  - **Coupled mineral-dust aerosol layer (`v5`):** `H = 3.5 km`, vertical
-    `τ₅₅₀ = 0.09`, coarse-mode Ångström exponent `0.45`, dry iron-oxide
-    spectral single-scattering albedo `ω₀ = (0.86, 0.93, 0.97)` (`440/550/680
-    nm`), Henyey–Greenstein asymmetry `g = 0.72`, and warm desert Lambertian
-    ground albedo `(0.16, 0.21, 0.26)`.
+  - **Coupled mineral-dust aerosol layer (exact Bohren–Huffman Lorenz–Mie):**
+    `H = 3.5 km`, vertical `τ₅₅₀ = 0.09`, integrated with
+    `tools/mie_phase.py n31` over a modified-gamma Saharan mineral dust
+    distribution (`r_eff = 1.5 µm`, `v_eff = 0.4`, `r ∈ [0.06, 14.0] µm`,
+    `dr = 0.04 µm`, Dubovik et al. 2002 / Di Biagio et al. 2019):
+    - `R (680 nm, m = 1.52 + 0.0010i)`: `Cext = 2.9048`, `ω₀ = 0.9717`, `g = 0.7056`
+    - `G (550 nm, m = 1.52 + 0.0025i)`: `Cext = 2.8065`, `ω₀ = 0.9260`, `g = 0.7397`
+    - `B (440 nm, m = 1.52 + 0.0050i)`: `Cext = 2.7377`, `ω₀ = 0.8471`, `g = 0.7758`
+    - Coarse-mode Ångström exponent `(440–680 nm) = -0.1361`, flux-weighted
+      scalar asymmetry `g = 0.7397` for multiple scattering, and warm desert
+      Lambertian ground albedo `(0.16, 0.21, 0.26)` (`B, G, R`).
   - Dust extinction and multiple scattering are baked directly into `tr.rgb`,
     `s`, and `N31Sky.bin`—no separate `exp(-tr.a)` extinction or post-hoc
     horizon cyan/sand/terrain-chroma tint hacks remain in `Bloom.hlsl`'s
     unified path. `aerosols(s)` uses the exact spectral Mie extrapolation
-    factor `(1, 0.451432, 0.18905)`.
+    factor `(1, 0.396235, 0.144028)`.
+  - **Phase LUT (`Bruneton/N31Mie.bin`):** `256 × 4` float32 `(R, G, B, 0)`
+    parameterized uniformly in `u = sin(θ/2)`, normalized to `1.0 sr⁻¹` per
+    channel, bound to `t8` (`atmoNight.z = 1`). Same modeling caveats as Telios:
+    multiple scattering in `N31.bin` uses scalar HG `g = 0.7397` while single
+    scattering uses the exact 3-channel Lorenz–Mie LUT; spherical grains retain
+    Babinet's forward diffraction peak and a slightly stronger `180°` glory.
 - **Reddening along the night limb:** On deep-night orbital views, Rayleigh +
   dust extinction removes blue and green far faster than red (`λ⁻⁴`), turning
   bright stars and the Milky Way directly behind the limb dark red. Keeping the
@@ -156,8 +168,8 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     RGB Mie extrapolation `[1.0, 0.370830, 0.120911]`).
   - Phase LUT (`Bruneton/TeliosMie.bin`): `256 × 4` float32 `(R, G, B, 0)`
     sampled uniformly in `u = sin(θ/2) = sqrt(0.5 · (1 − cos θ))`, normalized
-    to `1.0 sr⁻¹` per channel, bound to `t8` when `atmoNight.z > 0` (`N31`
-    keeps its scalar HG fallback `g = 0.72` unchanged). Stronger forward
+    to `1.0 sr⁻¹` per channel, bound to `t8` when `atmoNight.z > 0` (profiles
+    without a `MiePhaseFile` fall back to scalar HG). Stronger forward
     diffraction in blue yields a tight `~1–2°` pale steel-blue corona around
     Noren's `1.58°` disk at sunset, transitioning through white into
     butterscotch-orange dust away from the star.
