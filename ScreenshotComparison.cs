@@ -1,4 +1,3 @@
-#if SCREENSHOT_BUILD
 using UnityEngine;
 
 namespace Radiance
@@ -49,17 +48,21 @@ namespace Radiance
         {
             if (!_armed) return false;
             bool desktop = DesktopOnly();
-            if (desktop && Input.GetKey(KeyCode.LeftAlt))
+            if (desktop)
             {
-                if (Input.GetKeyDown(KeyCode.V)) SetStockPhoto(!_stockPhoto);
-                if (Input.GetKeyDown(KeyCode.P) && (_paused || Time.timeScale > 0f))
-                    PauseFlight(!_paused);
-                if (Input.GetKeyDown(KeyCode.U))
+                if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.V))
+                    SetStockPhoto(!_stockPhoto);
+                if (Input.GetKey(KeyCode.LeftAlt))
                 {
-                    _keepShip = _clean = !_clean;
-                    _refreshClean = 0;
-                    if (_clean) RefreshClean();
-                    else RestoreClean();
+                    if (Input.GetKeyDown(KeyCode.P) && (_paused || Time.timeScale > 0f))
+                        PauseFlight(!_paused);
+                    if (Input.GetKeyDown(KeyCode.U))
+                    {
+                        _keepShip = _clean = !_clean;
+                        _refreshClean = 0;
+                        if (_clean) RefreshClean();
+                        else RestoreClean();
+                    }
                 }
             }
             if (!_stockPhoto)
@@ -86,7 +89,7 @@ namespace Radiance
             _stockPhoto = stock;
             PhotoAtmosphere?.Invoke(stock);
             if (_probeSphere) _probeSphere.SetActive(!stock);
-            Logger.LogInfo(stock ? "Screenshot view: stock graphics" : "Screenshot view: Radiance");
+            Logger.LogInfo(stock ? "View: stock graphics" : "View: Radiance");
             if (!stock)
             {
                 _nextAtmoDiscover = _nextPlanetDiscover = _nextAirRushScan = 0f;
@@ -96,6 +99,7 @@ namespace Radiance
             }
 
             _gradeLive = _meterWanted = _bloomWanted = _tonemapWanted = false;
+            _clouds?.Restore();
             RestoreExternalHud();
             RestoreAirRush();
             Probe.Restore();
@@ -121,4 +125,3 @@ namespace Radiance
         }
     }
 }
-#endif

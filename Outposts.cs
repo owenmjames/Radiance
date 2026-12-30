@@ -73,9 +73,7 @@ namespace Radiance
         // so another globe or a foreground ridge can hide a site.
         private void DrawOutposts(Camera cam)
         {
-#if SCREENSHOT_BUILD
             if (_stockPhoto) return;
-#endif
             if(cam!=_far || _planetLighting==null || !_armed || !_enabled.Value || _pointFailed) return;
             _submittedLights=0;
             if(OutpostGain<=0 || _sites.Count==0 || _model.StarDir.sqrMagnitude<.5f) return;

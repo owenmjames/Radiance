@@ -314,9 +314,7 @@ namespace Radiance
 
         private void ApplyOpposition(Camera c)
         {
-#if SCREENSHOT_BUILD
             if (_stockPhoto) return;
-#endif
             if(!_armed || !_enabled.Value) return;
             // Sole-owner guard: when BrunetonOrbit owns the frame (_skyQueued),
             // BrunetonOrbit applies NorenStar tint on both Far and Mid itself.

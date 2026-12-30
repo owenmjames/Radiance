@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.53.0")]
+    [BepInPlugin(Guid, "Radiance", "1.0.0")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -456,7 +456,7 @@ namespace Radiance
                 "Desktop D3D11 floating scene stack and highlight compression before grading. Left Ctrl+F8 toggles for this session.");
 
             _useBruneton = Config.Bind("Bruneton", "N31Orbit", true,
-                "Experimental N31 orbital atmosphere with desktop HDR. Left Ctrl+B toggles for this session.");
+                "Bruneton orbital atmosphere with desktop HDR. Left Ctrl+V switches between Radiance and stock graphics.");
             _continuousAir = Config.Bind("Bruneton", "ContinuousN31", true,
                 "Use the N31 scattering tables through descent, including terrain and the surface sky. Disable for the original orbital handoff.");
             _physicalAir = Config.Bind("Bruneton", "UnifiedN31", true,
@@ -620,10 +620,8 @@ namespace Radiance
             _bias = _evBias.Value;
             Logger.LogInfo($"Radiance {Info.Metadata.Version} loading. {_brighterKey.Value}/{_darkerKey.Value} " +
                            $"adjust exposure, {_toggleOverlayKey.Value} toggles the overlay, " +
-                           $"{_dumpKey.Value} dumps the model.");
-#if SCREENSHOT_BUILD
-            Logger.LogInfo("Screenshot build. Left Alt+V switches stock graphics and Radiance.");
-#endif
+                           $"{_dumpKey.Value} dumps the model, Left Ctrl+V toggles stock graphics, " +
+                           "Left Alt+P pauses physics, Left Alt+U hides UI.");
             StartCoroutine(BringUp());
             StartCoroutine(ApplyTeliosFixRoutine());
             StartCoroutine(ApplyAshirFixRoutine());
@@ -778,17 +776,9 @@ namespace Radiance
 
             try
             {
-#if SCREENSHOT_BUILD
                 _harmony.Patch(target,
                     prefix: new HarmonyMethod(typeof(RadiancePlugin), nameof(PhotoGradePrefix)),
                     postfix: new HarmonyMethod(typeof(RadiancePlugin), nameof(PhotoGradePostfix)));
-#else
-                _harmony.Patch(target,
-                    prefix: new HarmonyMethod(
-                        AccessTools.Method(typeof(RadiancePlugin), nameof(GraderPrefix))),
-                    postfix: new HarmonyMethod(
-                        AccessTools.Method(typeof(RadiancePlugin), nameof(GraderPostfix))));
-#endif
                 _graderPatched = true;
                 Logger.LogInfo($"Exposure drives '{_graderType.Name}' gain each frame.");
             }
@@ -1361,21 +1351,16 @@ namespace Radiance
         private void LateUpdate()
         {
             if (!_enabled.Value) { RestoreExternalHud(); return; }
-#if SCREENSHOT_BUILD
             if (ComparisonFrame()) return;
-#endif
-            if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.B))
+            if (Input.GetKey(KeyCode.LeftControl) &&
+                (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) &&
+                Input.GetKeyDown(KeyCode.B))
             {
-                if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
-                {
-                    _compareAir=!_compareAir;
-                    _stockOverride=false;
-                    Logger.LogInfo("Unified N31 requested="+UnifiedAir);
-                }
-                else _stockOverride=!_stockOverride;
+                _compareAir=!_compareAir;
+                _stockOverride=false;
                 _airView=0;
                 _airNotice=Time.realtimeSinceStartup+2.5f;
-                Logger.LogInfo("Bruneton N31 requested="+(_useBruneton.Value && !_stockOverride));
+                Logger.LogInfo("Unified N31 requested="+UnifiedAir);
             }
             if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.F8))
             {
@@ -2433,9 +2418,7 @@ namespace Radiance
         private void OnGUI()
         {
             if (!_enabled.Value) return;
-#if SCREENSHOT_BUILD
             if (_stockPhoto) return;
-#endif
             if (Event.current.type == EventType.Repaint && Time.realtimeSinceStartup < _hdrNoticeUntil)
                 DrawHdrNotice();
             if (!_clean && Event.current.type == EventType.Repaint && (_airView!=0 || Time.realtimeSinceStartup < _airNotice))

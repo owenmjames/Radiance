@@ -36,7 +36,7 @@ N31 still gamma-encodes this fill and scales it by 0.35 before projection into t
 
 ## Regression status
 
-Run `python3 -m unittest discover -s tests` with NumPy, the C# meter, reflected-colour and flux fixtures, and the D3D11 suite. On 0.53.0 the full D3D11 suite (`Shaders/test.exe`) is **green** (`exit 0`) under Wine + DXVK after fixing the transparent-globe `hasDepth` gap-fill interaction (`k=57` / code `55`) and re-baselining the remaining stale G2V/pre-dust assertions below to the M3.2V 3350 K + mineral-dust bake.
+Run `python3 -m unittest discover -s tests` with NumPy, the C# meter, reflected-colour and flux fixtures, and the D3D11 suite. On 1.0.0 the full D3D11 suite (`Shaders/test.exe`) is **green** (`exit 0`) under Wine + DXVK after fixing the transparent-globe `hasDepth` gap-fill interaction (`k=57` / code `55`) and re-baselining the remaining stale G2V/pre-dust assertions below to the M3.2V 3350 K + mineral-dust bake.
 
 ### Solar radius comparison
 

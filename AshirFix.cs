@@ -46,9 +46,7 @@ namespace Radiance
 
             for (int attempt = 0; attempt < 600 && (!_ashirDataPatched || !_ashirProxyPatched); attempt++)
             {
-#if SCREENSHOT_BUILD
                 while (_stockPhoto) yield return null;
-#endif
                 if (!_ashirDataPatched)
                 {
                     var allBodies = Resources.FindObjectsOfTypeAll<CelestialBodyProperties>();
@@ -94,14 +92,12 @@ namespace Radiance
                             if (extAtmo == null) continue;
 
                             var mr = extAtmo.GetComponent<MeshRenderer>();
-#if SCREENSHOT_BUILD
                             bool active = extAtmo.activeSelf, visible = mr && mr.enabled;
                             PhotoAtmosphere += stock =>
                             {
                                 if (mr) mr.enabled = stock && visible;
                                 if (extAtmo) extAtmo.SetActive(stock && active);
                             };
-#endif
                             if (mr != null) mr.enabled = false;
                             extAtmo.SetActive(false);
                             patched++;
@@ -127,7 +123,6 @@ namespace Radiance
 
         private void ApplyAshirAtmosphereData(CelestialBodyProperties ashir)
         {
-#if SCREENSHOT_BUILD
             var threshold = ashir.PF_altitudeToEnableSolidPlanetAtmo;
             var halo = ashir.solidPlanetAtmoAlphaOverAltitude;
             var fog = ashir.skyFogDensityOverAltitude;
@@ -139,7 +134,6 @@ namespace Radiance
                 ashir.solidPlanetAtmoAlphaOverAltitude = stock ? halo : zero;
                 ashir.skyFogDensityOverAltitude = stock ? fog : zero;
             };
-#endif
             // Mid-range halo.
             ashir.PF_altitudeToEnableSolidPlanetAtmo = AshirNeverEnable;
             ashir.solidPlanetAtmoAlphaOverAltitude = AnimationCurve.Constant(0f, 1f, 0f);
@@ -160,7 +154,6 @@ namespace Radiance
                     var data = datas[i];
                     if (data != null && data.name == wanted)
                     {
-#if SCREENSHOT_BUILD
                         var height = data.sky_height;
                         var density = data.sky_density;
                         PhotoAtmosphere += stock =>
@@ -169,7 +162,6 @@ namespace Radiance
                             data.sky_height = stock ? height : 1f;
                             data.sky_density = stock ? density : 0f;
                         };
-#endif
                         data.sky_height = 1f;
                         data.sky_density = 0f;
                         keptRadius = data.sky_innerMeshRadius;

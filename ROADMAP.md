@@ -4,7 +4,7 @@ Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon oc
 
 ## Current focus · desktop release preparation
 
-The candidate under review is [0.53.0-rc1](README.md#installation). Keep the desktop package independent of OpenXR and Survey. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
+The release build is [1.0.0](README.md#installation). Keep the desktop package independent of OpenXR. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
 
 - [x] Build from a clean Git export with config sync disabled. Run the Python checks and round-trip the nine desktop files through a local ZIP.
 - [ ] Repeat the N31 twilight station approach in desktop and VR. Verify sky probe ownership, then isolate sky fill, reflected light and station lights.

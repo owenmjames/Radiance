@@ -188,7 +188,9 @@ To uninstall, close the game and remove `Radiance.dll` and the `RadianceBloom` f
 | **F1** or **F2** | Brighten or darken the view by a quarter stop. Hold the key for larger adjustments. Radiance saves your setting. |
 | **F8** | Show or hide the lighting overlay. |
 | **Left Shift + F10** | Hold or resume automatic exposure on desktop. |
-| **Left Ctrl + B** | Switch the atmosphere and sun to the stock view and back. Other Radiance effects stay active. |
+| **Left Ctrl + V** | Switch between Radiance and the full stock graphics view. |
+| **Left Alt + P** | Pause or resume physics. |
+| **Left Alt + U** | Hide or show the UI (keeps the ship visible). |
 | **Left Ctrl + F8** | Toggle desktop HDR rendering. |
 | **Left Shift + F8** | Toggle bloom around bright lights. |
 
@@ -196,7 +198,7 @@ To reset exposure, close the game and set `EVBias = 0` under `[Exposure]` in the
 
 ## Known limits and support
 
-Native Windows testing is in progress. Some automated checks for atmospheric colour, brightness and haze still fail. Reflected light can change abruptly as detailed terrain replaces a moon's distant globe.
+Native Windows testing is in progress. Reflected light can change abruptly as detailed terrain replaces a moon's distant globe.
 
 If you spot a problem, save `BepInEx/LogOutput.log` before restarting. [Open an issue](https://github.com/owenmjames/Radiance/issues/new) with the log, your GPU, the world, altitude and camera view. Include a screenshot with **F8** visible.
 

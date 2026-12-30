@@ -151,9 +151,7 @@ namespace Radiance
                     _hiddenCanvases.Add(c); c.enabled=false;
                 }
             var ship=Player();
-#if SCREENSHOT_BUILD
             if (_keepShip) ship = null;
-#endif
             if(ship) HideMeshes(ship);
             if(_mid) for(var t=_mid.transform.parent;t;t=t.parent) {
                 var panel=t.Find("Canvas External Cam View");
@@ -167,10 +165,8 @@ namespace Radiance
         }
         private void EndSurvey()
         {
-#if SCREENSHOT_BUILD
             _keepShip = false;
             if (_stockPhoto) SetStockPhoto(false);
-#endif
             ReleaseView(); _clean=false; RestoreClean(); RestoreLiveCamera(); PauseFlight(false);
         }
         private void SurveyUpdate()
@@ -189,9 +185,7 @@ namespace Radiance
             switch(a[2]) {
                 case "pause": PauseFlight(Number(arg,0,1)>0); break;
                 case "clean":
-#if SCREENSHOT_BUILD
                     _keepShip = false;
-#endif
                     _clean=Number(arg,0,1)>0; _refreshClean=0;
                     if(!_clean) RestoreClean(); else RefreshClean();
                     break;

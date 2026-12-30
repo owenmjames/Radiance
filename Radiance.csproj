@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
-    <DefineConstants Condition="'$(ScreenshotBuild)' == 'true'">$(DefineConstants);SCREENSHOT_BUILD</DefineConstants>
     <AssemblyName>Radiance</AssemblyName>
     <Description>A radiometric lighting model for Flight of Nova: planetshine, eclipse, and one authority over every lighting knob.</Description>
     <LangVersion>latest</LangVersion>
