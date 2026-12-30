@@ -16,8 +16,7 @@ namespace Radiance
         public readonly float BottomKm;
         public readonly float TopKm;
         public readonly float MieG;
-        public readonly float MieGGreen;
-        public readonly float MieGBlue;
+        public readonly string MiePhaseFile;
         public readonly float ExtrapG;
         public readonly float ExtrapB;
         public readonly float AirglowScale;
@@ -37,7 +36,7 @@ namespace Radiance
             float bottomKm, float topKm, float mieG, float extrapG, float extrapB,
             float airglowScale, float nightScatterScale, bool hasClouds, bool linearSkyProbe,
             float skyFillScale, float orbitFadeKm, float legacyMinKm, float globeMaxOffsetKm,
-            float mieGGreen = 0f, float mieGBlue = 0f)
+            string miePhaseFile = null)
         {
             Code = code;
             DisplayName = displayName;
@@ -46,8 +45,7 @@ namespace Radiance
             BottomKm = bottomKm;
             TopKm = topKm;
             MieG = mieG;
-            MieGGreen = mieGGreen;
-            MieGBlue = mieGBlue;
+            MiePhaseFile = miePhaseFile;
             ExtrapG = extrapG;
             ExtrapB = extrapB;
             AirglowScale = airglowScale;
@@ -61,11 +59,11 @@ namespace Radiance
         }
 
         // 12-float cbuffer layout matching BodyAtmo : register(b2) in Shaders/Bloom.hlsl.
-        public float[] ToConstantBuffer() => new float[]
+        public float[] ToConstantBuffer(bool hasMiePhaseLut = false) => new float[]
         {
             BottomKm, TopKm, ShellKm, H2,
             MieG, ExtrapG, ExtrapB, AirglowScale,
-            NightScatterScale, StellarDisk.BakedAngularRadius, MieGGreen, MieGBlue
+            NightScatterScale, StellarDisk.BakedAngularRadius, hasMiePhaseLut ? 1f : 0f, 0f
         };
 
         public static readonly AtmosphereProfile N31 = new AtmosphereProfile(
@@ -89,8 +87,8 @@ namespace Radiance
 
         // Telios thin CO2/dust atmosphere matching TeliosAtmoFix rebalance:
         //   rho0 = 0.01993 kg/m^3, H = 8.0 km, zero ozone, dust tau_550 = 0.045,
-        //   H_dust = 6.0 km, spectral Mie asymmetry g = (0.68 R, 0.73 G, 0.83 B)
-        //   for ~1.5 um Martian-style mineral dust (pale blue near-solar sunset halo),
+        //   H_dust = 6.0 km, exact Bohren-Huffman Lorenz-Mie phase LUT (TeliosMie.bin,
+        //   r_eff = 1.5 um, v_eff = 0.3, n = 1.50, k = 0.015/0.006/0.0018),
         //   under M3.2V 3350 K NOREN_STAR.
         //   Airglow disabled (thin CO2 world); night scatter scaled by density (~1/40).
         //   LinearSkyProbe=true avoids .gamma inflation in SphericalHarmonicsL2.
@@ -103,9 +101,9 @@ namespace Radiance
             skyFile: "TeliosSky.bin",
             bottomKm: 2703.1f,
             topKm: 2803.1f,
-            mieG: 0.68f,
-            extrapG: 0.437202f,
-            extrapB: 0.176788f,
+            mieG: 0.7723f,
+            extrapG: 0.370830f,
+            extrapB: 0.120911f,
             airglowScale: 0f,
             nightScatterScale: 0.025f,
             hasClouds: false,
@@ -114,8 +112,7 @@ namespace Radiance
             orbitFadeKm: 150f,
             legacyMinKm: 110f,
             globeMaxOffsetKm: 10f,
-            mieGGreen: 0.73f,
-            mieGBlue: 0.83f);
+            miePhaseFile: "TeliosMie.bin");
 
         public static readonly AtmosphereProfile[] All = { N31, Telios };
 

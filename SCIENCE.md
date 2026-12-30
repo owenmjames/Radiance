@@ -141,9 +141,37 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
 - **Precomputed LUT (`Bruneton/Telios.bin` + `TeliosSky.bin`):**
   - Model radius `R = 2,703.1 km`, top `T = 2,803.1 km` (`100 km` shell covering `65.6 km` space threshold).
   - CO₂ Rayleigh scattering: `H_ray = 8.0 km`, `β_R = 0.0252 × β_R(Earth)` (`(1/60)` density × `1.51` CO₂ cross-section/mass ratio). Zero O₂/O₃ ozone.
-  - Mineral dust haze: `H_dust = 6.0 km`, vertical `τ₅₅₀ = 0.045`, Ångström `0.35`, pale ochre/silicate `ω₀ = (0.84, 0.92, 0.97)`, `g = 0.70`, ground albedo `(0.18, 0.25, 0.28)` (`B, G, R`).
-  - Shared M3.2V `3,350 K` `NOREN_STAR` spectrum `{0.433, 1.00, 1.542}` (exact RGB Mie extrapolation `[1.0, 0.437202, 0.176788]`).
-  - Bake stats: `tr zenith = [0.9575, 0.9531, 0.9458]`, `tr horiz = [0.3198, 0.2832, 0.2347]`, `sc max = [1.1318, 0.6719, 0.2388, 1.2715]`, `0` NaN/Inf. `TeliosSky.bin` noon = `(1.000, 0.669, 0.293)` (raw `[0.0641, 0.0429, 0.0188]`).
+  - Mineral dust haze: `H_dust = 6.0 km`, vertical `τ₅₅₀ = 0.045`, exact
+    Bohren–Huffman Lorenz–Mie solver (`tools/mie_phase.py`) integrated over a
+    modified-gamma Martian dust distribution (`r_eff = 1.5 µm`, `v_eff = 0.3`,
+    `r ∈ [0.06, 8.0] µm`, `dr = 0.08 µm`, Wolff et al. 2009 / Tomasko et al.
+    1999 / Ockert-Bell et al. 1997):
+    - `R (680 nm, m = 1.50 + 0.0018i)`: `Cext = 1.4881`, `ω₀ = 0.9550`, `g = 0.7293`
+    - `G (550 nm, m = 1.50 + 0.0060i)`: `Cext = 1.4569`, `ω₀ = 0.8466`, `g = 0.7723`
+    - `B (440 nm, m = 1.50 + 0.0150i)`: `Cext = 1.4200`, `ω₀ = 0.6903`, `g = 0.8378`
+    - Coarse-mode Ångström exponent `(440–680 nm) = -0.1076`, ground albedo
+      `(0.18, 0.25, 0.28)` (`B, G, R`), flux-weighted scalar asymmetry
+      `g = 0.7723` for multiple scattering.
+  - Shared M3.2V `3,350 K` `NOREN_STAR` spectrum `{0.433, 1.00, 1.542}` (exact
+    RGB Mie extrapolation `[1.0, 0.370830, 0.120911]`).
+  - Phase LUT (`Bruneton/TeliosMie.bin`): `256 × 4` float32 `(R, G, B, 0)`
+    sampled uniformly in `u = sin(θ/2) = sqrt(0.5 · (1 − cos θ))`, normalized
+    to `1.0 sr⁻¹` per channel, bound to `t8` when `atmoNight.z > 0` (`N31`
+    keeps its scalar HG fallback `g = 0.72` unchanged). Stronger forward
+    diffraction in blue yields a tight `~1–2°` pale steel-blue corona around
+    Noren's `1.58°` disk at sunset, transitioning through white into
+    butterscotch-orange dust away from the star.
+  - Bake stats: `tr zenith = [0.9536, 0.9531, 0.9502]`, `tr horiz = [0.2856,
+    0.2832, 0.2661]`, `sc max = [1.6943, 0.8403, 0.2473, 1.2803]`, `0` NaN/Inf.
+    `TeliosSky.bin` max (noon) = `(1.000, 0.572, 0.209)` (raw `[0.0699, 0.0400,
+    0.0146]`).
+  - *Approximations:* The 4-order multiple-scattering table in `Telios.bin`
+    still uses Bruneton's scalar HG asymmetry (`g = 0.7723`); the exact
+    3-channel Lorenz–Mie phase LUT is applied in `Bloom.hlsl` to the
+    single-scattering Mie term (which dominates the near-solar blue corona).
+    Spherical grains preserve Babinet's forward diffraction peak, while real
+    irregular Martian dust slightly flattens the sharp spherical `180°` glory
+    backscatter lobe.
   - **No airglow** (`AirglowScale = 0`); **pressure-scaled night scatter** (`NightScatterScale = 0.025`); **no clouds** (`HasClouds = false`); **`TeliosGlobeSpecular = 0`** (removes unclamped back-side Phong glare from `SolidPlanetGamma_III`).
 - **Key multi-world runtime findings:**
   - Telios uses linear sky irradiance. The normal daytime probe scale stays at zero. In 0.52.14, local twilight uses the same filtered Unity light and sky probe across the 1,500 m camera boundary. Previously Far could receive direct light through the broad eclipse ramp while Mid saw a fully hidden disk. The Far atmosphere pass now skips duplicate surface lighting in proportion to the shared contribution, retaining view extinction and in-scattering.

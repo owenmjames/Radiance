@@ -170,7 +170,7 @@ float3 globeShine(float3 rgb, float3 n, float mu) {
 cbuffer BodyAtmo : register(b2) {
     float4 atmoGeom;  // x=bottomKm, y=topKm, z=shellKm (top-bottom), w=H2=(top^2-bottom^2)
     float4 atmoOpt;   // x=mieG, y=extrapG, z=extrapB, w=airglowScale
-    float4 atmoNight; // x=nightScatterScale, y=baked angular radius of Noren (rad), z=mieG_G, w=mieG_B
+    float4 atmoNight; // x=nightScatterScale, y=baked angular radius of Noren (rad), z=useMiePhaseLut, w=unused
 };
 Texture2D<float4> transmission : register(t2);
 Texture3D<float4> scattering : register(t3);
@@ -207,6 +207,7 @@ float3 aerosols(float4 s) {
     return s.rgb*(s.a/max(s.r,1e-6))*float3(1,atmoOpt.y,atmoOpt.z);
 }
 Texture2D<float4> skyIrradiance : register(t5);
+Texture2D<float4> miePhaseLut : register(t8);
 
 // Unity's Gamma HDR target can exceed display white. Extend the sRGB
 // transfer curve without clamping highlights before the final grade.
@@ -369,10 +370,16 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         tr=path.rgb;
         dustTau=path.a;
     }
-    float3 g3=atmoNight.z>0 ? float3(atmoOpt.x,atmoNight.z,atmoNight.w) : atmoOpt.xxx;
-    float gFloor=atmoNight.z>0 ? 0.005 : 0.04;
     float phase=0.0596831037*(1+nu*nu);
-    float3 miePhase=phase*2*(1-g3*g3)/((2+g3*g3)*pow(max(1+g3*g3-2*g3*nu,gFloor),1.5));
+    float3 miePhase;
+    if(atmoNight.z>0) {
+        // Exact Bohren-Huffman Lorenz-Mie phase LUT parameterized by sin(theta/2).
+        float u=sqrt(saturate(0.5*(1-nu)));
+        miePhase=miePhaseLut.SampleLevel(linearClamp,float2(texel(u,256),0.5),0).rgb;
+    } else {
+        float g=atmoOpt.x;
+        miePhase=phase*2*(1-g*g)/((2+g*g)*pow(max(1+g*g-2*g*nu,.04),1.5));
+    }
     if (unified) {
         // The game multiplies Gamma materials by the exposed light.
         // Factor that out, composite in linear relative radiance, then

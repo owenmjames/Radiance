@@ -12,6 +12,7 @@ namespace Radiance
     {
         [DllImport("RadianceBloom")] private static extern int OrbitNewDepth(IntPtr tex,IntPtr depth,byte[] lut,int size,out IntPtr state);
         [DllImport("RadianceBloom")] private static extern int OrbitSetAtmo(IntPtr state,float[] vals);
+        [DllImport("RadianceBloom")] private static extern int OrbitSetMiePhase(IntPtr state,float[] rgba,int count);
         [DllImport("RadianceBloom")] private static extern IntPtr OrbitCallback();
         [DllImport("RadianceBloom")] private static extern IntPtr OrbitQueue40(IntPtr state,float[] values);
         [DllImport("RadianceBloom")] private static extern void OrbitCancel(IntPtr frame);
@@ -169,7 +170,32 @@ namespace Radiance
             int hr = OrbitNewDepth(_world.GetNativeTexturePtr(), depth, lut, lut.Length, out s.OrbitState);
             if (hr < 0 || s.OrbitState == IntPtr.Zero)
                 throw new InvalidOperationException($"{s.Profile.DisplayName} orbit setup failed 0x{hr:X8}");
-            int hrAtmo = OrbitSetAtmo(s.OrbitState, s.Profile.ToConstantBuffer());
+            bool hasMiePhase = false;
+            if (!string.IsNullOrEmpty(s.Profile.MiePhaseFile))
+            {
+                string miePath = Path.Combine(dir, s.Profile.MiePhaseFile);
+                if (File.Exists(miePath))
+                {
+                    byte[] mieBytes = File.ReadAllBytes(miePath);
+                    if (mieBytes.Length > 0 && (mieBytes.Length % 16) == 0)
+                    {
+                        float[] mieData = new float[mieBytes.Length / 4];
+                        Buffer.BlockCopy(mieBytes, 0, mieData, 0, mieBytes.Length);
+                        int hrMie = OrbitSetMiePhase(s.OrbitState, mieData, mieData.Length / 4);
+                        if (hrMie >= 0) hasMiePhase = true;
+                        else Logger.LogWarning($"Bruneton {s.Profile.DisplayName}: Mie phase LUT upload failed 0x{hrMie:X8}; using scalar HG.");
+                    }
+                    else
+                    {
+                        Logger.LogWarning($"Bruneton {s.Profile.DisplayName}: invalid {s.Profile.MiePhaseFile} size ({mieBytes.Length}); using scalar HG.");
+                    }
+                }
+                else
+                {
+                    Logger.LogWarning($"Bruneton {s.Profile.DisplayName}: missing {s.Profile.MiePhaseFile}; using scalar HG.");
+                }
+            }
+            int hrAtmo = OrbitSetAtmo(s.OrbitState, s.Profile.ToConstantBuffer(hasMiePhase));
             if (hrAtmo < 0)
                 throw new InvalidOperationException($"{s.Profile.DisplayName} atmo setup failed 0x{hrAtmo:X8}");
             if (_liveProgram != null && s.Profile == AtmosphereProfile.N31)

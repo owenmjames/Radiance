@@ -9,7 +9,7 @@ typedef struct Orbit {
     ID3D11PixelShader *ps,*unified;
     ID3D11Buffer *params, *bodyAtmo;
     ID3D11SamplerState *sampler;
-    ID3D11ShaderResourceView *view,*tr,*scatter,*sky,*depthView,*albedoView;
+    ID3D11ShaderResourceView *view,*tr,*scatter,*sky,*depthView,*albedoView,*miePhase;
     ID3D11Texture2D *albedoSource,*albedoCopy;
     ID3D11RenderTargetView *target;
     ID3D11DepthStencilView *depth;
@@ -41,6 +41,7 @@ API void OrbitRelease(Orbit *o) {
     DROP(o->sampler); DROP(o->view); DROP(o->tr); DROP(o->sky); DROP(o->scatter); DROP(o->target);
     DROP(o->depthSource); DROP(o->depthCopy); DROP(o->depthView);
     DROP(o->albedoSource); DROP(o->albedoCopy); DROP(o->albedoView);
+    DROP(o->miePhase);
     DROP(o->test); DROP(o->depth);
     DROP(o->dc); DROP(o->immediate);
     HeapFree(GetProcessHeap(),0,o);
@@ -221,6 +222,28 @@ API HRESULT OrbitSetAtmo(Orbit *o,const float *vals) {
     o->bodyAtmo=next;
     return S_OK;
 }
+API HRESULT OrbitSetMiePhase(Orbit *o,const float *rgba,int count) {
+    if(!o || !rgba || count<=0 || count>1024) return E_INVALIDARG;
+    ID3D11Device *dev=NULL;
+    ID3D11Texture2D_GetDevice(o->world,&dev);
+    D3D11_TEXTURE2D_DESC td={.Width=(UINT)count,.Height=1,.MipLevels=1,.ArraySize=1,
+        .Format=DXGI_FORMAT_R32G32B32A32_FLOAT,.SampleDesc={1,0},
+        .Usage=D3D11_USAGE_IMMUTABLE,.BindFlags=D3D11_BIND_SHADER_RESOURCE};
+    D3D11_SUBRESOURCE_DATA init={rgba,(UINT)(count*16),0};
+    ID3D11Texture2D *tex=NULL;
+    HRESULT hr=ID3D11Device_CreateTexture2D(dev,&td,&init,&tex);
+    ID3D11ShaderResourceView *srv=NULL;
+    if(SUCCEEDED(hr)) {
+        D3D11_SHADER_RESOURCE_VIEW_DESC sr={.Format=td.Format,.ViewDimension=D3D11_SRV_DIMENSION_TEXTURE2D};
+        sr.Texture2D.MipLevels=1;
+        hr=ID3D11Device_CreateShaderResourceView(dev,(ID3D11Resource*)tex,&sr,&srv);
+    }
+    DROP(tex); DROP(dev);
+    if(FAILED(hr)) return hr;
+    DROP(o->miePhase);
+    o->miePhase=srv;
+    return S_OK;
+}
 API LONG OrbitStatus(Orbit *o) {return __atomic_load_n(&o->error,__ATOMIC_ACQUIRE);}
 API OrbitFrame *OrbitQueue40(Orbit *o,const float *data) {
     OrbitFrame *f=HeapAlloc(GetProcessHeap(),0,sizeof *f);
@@ -253,8 +276,8 @@ static void orbitDraw(int unused,OrbitFrame *f) {
     if(mask) ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)mask->depthCopy,(ID3D11Resource*)mask->depthSource);
     ID3D11ShaderResourceView *albedo=(mode==189 || mode==193) ? o->albedoView : NULL;
     if(albedo) ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)o->albedoCopy,(ID3D11Resource*)o->albedoSource);
-    ID3D11ShaderResourceView *views[]={o->view,NULL,o->tr,o->scatter,o->depthView,o->sky,mask?mask->depthView:NULL,albedo};
-    ID3D11DeviceContext_PSSetShaderResources(dc,0,8,views);
+    ID3D11ShaderResourceView *views[]={o->view,NULL,o->tr,o->scatter,o->depthView,o->sky,mask?mask->depthView:NULL,albedo,o->miePhase};
+    ID3D11DeviceContext_PSSetShaderResources(dc,0,9,views);
     ID3D11DeviceContext_OMSetRenderTargets(dc,1,&o->target,o->depth);
     ID3D11DeviceContext_OMSetDepthStencilState(dc,o->test,0);
     D3D11_VIEWPORT vp={0,0,(float)o->width,(float)o->height,0,1};

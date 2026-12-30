@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Generate exact Bohren-Huffman Lorenz-Mie phase LUT for Telios dust.
+
+Models Martian-like mineral dust (Wolff et al. 2009; Tomasko et al. 1999;
+Ockert-Bell et al. 1997) with a modified-gamma size distribution:
+  r_eff = 1.5 um, v_eff = 0.3, spherical grains (Babinet diffraction peak
+  is preserved for irregular grains; the sharp spherical 180 deg glory is
+  slightly stronger than real irregular dust).
+
+Outputs a 256 x 4 float32 binary table (R=680nm, G=550nm, B=440nm, A=0)
+parameterized uniformly in u = sin(theta / 2) = sqrt(0.5 * (1 - cos(theta)))
+so the narrow forward diffraction lobe gets high angular resolution.
+Each channel is normalized so integral P(theta) dOmega = 1 (units: sr^-1),
+matching Bruneton's phase function convention in Shaders/Bloom.hlsl.
+"""
+import math
+import pathlib
+import struct
+import sys
+
+SAMPLES = 256
+# (name, wavelength_um, refractive_index)
+BANDS = (
+    ("R", 0.680, complex(1.50, 0.0018)),
+    ("G", 0.550, complex(1.50, 0.0060)),
+    ("B", 0.440, complex(1.50, 0.0150)),
+)
+R_EFF = 1.5
+V_EFF = 0.3
+
+
+def mie_ab(nmax, m, x):
+    nmx = int(max(nmax, abs(m * x)) + 16)
+    d = [0j] * (nmx + 1)
+    mx = m * x
+    for n in range(nmx - 1, 0, -1):
+        d[n] = (n + 1) / mx - 1.0 / (d[n + 1] + (n + 1) / mx)
+    psi0, psi1 = math.cos(x), math.sin(x)
+    chi0, chi1 = -math.sin(x), math.cos(x)
+    a, b = [], []
+    for n in range(1, nmax + 1):
+        psi = (2 * n - 1) / x * psi1 - psi0
+        chi = (2 * n - 1) / x * chi1 - chi0
+        xi = complex(psi, -chi)
+        dn = d[n]
+        a.append(((dn / m + n / x) * psi - psi1) / ((dn / m + n / x) * xi - complex(psi1, -chi1)))
+        b.append(((m * dn + n / x) * psi - psi1) / ((m * dn + n / x) * xi - complex(psi1, -chi1)))
+        psi0, psi1 = psi1, psi
+        chi0, chi1 = chi1, chi
+    return a, b
+
+
+def mie_single(m, x, mus):
+    nmax = int(x + 4.0 * (x ** (1.0 / 3.0)) + 2.0)
+    a, b = mie_ab(nmax, m, x)
+    qext = qsca = gsum = 0.0
+    for n in range(1, nmax + 1):
+        an, bn = a[n - 1], b[n - 1]
+        qext += (2 * n + 1) * (an.real + bn.real)
+        qsca += (2 * n + 1) * (abs(an) ** 2 + abs(bn) ** 2)
+        if n < nmax:
+            an1, bn1 = a[n], b[n]
+            gsum += n * (n + 2) / (n + 1) * (an * an1.conjugate() + bn * bn1.conjugate()).real
+        gsum += (2 * n + 1) / (n * (n + 1)) * (an * bn.conjugate()).real
+    qext *= 2.0 / (x * x)
+    qsca *= 2.0 / (x * x)
+    g = 4.0 / (x * x * qsca) * gsum
+    norm = math.pi * x * x * qsca
+    p = []
+    for mu in mus:
+        pi0, pi1 = 0.0, 1.0
+        s1 = s2 = 0j
+        for n in range(1, nmax + 1):
+            t = (2 * n + 1) / (n * (n + 1))
+            tau = n * mu * pi1 - (n + 1) * pi0
+            an, bn = a[n - 1], b[n - 1]
+            s1 += t * (an * pi1 + bn * tau)
+            s2 += t * (an * tau + bn * pi1)
+            pi_new = ((2 * n + 1) * mu * pi1 - (n + 1) * pi0) / n
+            pi0, pi1 = pi1, pi_new
+        p.append(0.5 * (abs(s1) ** 2 + abs(s2) ** 2) / norm)
+    return qext, qsca, g, p
+
+
+def integrate_size_dist(lam_um, m, mus):
+    alpha = (1.0 - 3.0 * V_EFF) / V_EFF
+    b = R_EFF * V_EFF
+    dr = 0.08
+    cext = csca = cg = 0.0
+    p_acc = [0.0] * len(mus)
+    r = 0.06
+    while r <= 8.0:
+        w = (r ** alpha) * math.exp(-r / b) * dr
+        area = math.pi * r * r
+        qe, qs, g, p = mie_single(m, 2.0 * math.pi * r / lam_um, mus)
+        cext += w * area * qe
+        csca += w * area * qs
+        cg += w * area * qs * g
+        for i in range(len(mus)):
+            p_acc[i] += w * area * qs * p[i]
+        r += dr
+    p_norm = [v / csca for v in p_acc]
+    # Check exact solid-angle normalization: dOmega = 2*pi*sin(theta)*dtheta = 8*pi*u*du
+    du = 1.0 / (len(mus) - 1)
+    integral = 0.0
+    for i in range(len(mus) - 1):
+        u0 = i * du
+        u1 = (i + 1) * du
+        integral += 0.5 * (p_norm[i] * u0 + p_norm[i + 1] * u1) * 8.0 * math.pi * du
+    return cext, csca, csca / cext, cg / csca, p_norm, integral
+
+
+def main():
+    out_path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else (
+        pathlib.Path(__file__).resolve().parent.parent / "Bruneton" / "TeliosMie.bin"
+    )
+    # Texel centers for linear sampling on [0, 1] matching Bloom.hlsl texel(u, 256).
+    mus = []
+    for i in range(SAMPLES):
+        u = i / (SAMPLES - 1)
+        mus.append(1.0 - 2.0 * u * u)
+
+    results = {}
+    for name, lam, m in BANDS:
+        ce, cs, w0, g, p, norm = integrate_size_dist(lam, m, mus)
+        results[name] = (ce, cs, w0, g, p, norm)
+        print(f"{name} ({int(lam*1000)}nm): Cext={ce:.4e} omega0={w0:.4f} g={g:.4f} "
+              f"P(0)={p[0]:.3f} P(180)={p[-1]:.4f} integral={norm:.5f}")
+        if abs(norm - 1.0) > 0.01:
+            raise ValueError(f"Channel {name} failed normalization: {norm}")
+
+    angstrom = -math.log(results["B"][0] / results["R"][0]) / math.log(0.440 / 0.680)
+    print(f"Angstrom (440-680 nm) = {angstrom:.4f}")
+    print(f"Cext ratios (B,G,R vs 550): "
+          f"{results['B'][0]/results['G'][0]:.4f}, 1.0000, {results['R'][0]/results['G'][0]:.4f}")
+
+    # Re-normalize each channel precisely to 1.0 to remove tiny quadrature residual.
+    buf = bytearray()
+    for i in range(SAMPLES):
+        r = results["R"][4][i] / results["R"][5]
+        g = results["G"][4][i] / results["G"][5]
+        b = results["B"][4][i] / results["B"][5]
+        buf += struct.pack("<4f", r, g, b, 0.0)
+    out_path.write_bytes(buf)
+    print(f"Wrote {out_path} ({len(buf)} bytes)")
+
+
+if __name__ == "__main__":
+    main()
