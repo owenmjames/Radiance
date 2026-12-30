@@ -98,6 +98,7 @@ def lighting_comparison(send, state):
 def main(args):
     if not args or args[0] in ('-h','--help'):
         print('status | solar | capture | perf FRAMES | hold 0/1 | ev STOPS | gaincap 0.01..16 | glint 0..1 | scatter GAIN | view 0..8')
+        print('bloom [0/1/reset] | bloomintensity [0..2/reset] | bloomthreshold [0..4/reset] | glare [0..3/reset]')
         print('survey | bodies | where | goto BODY LAT LON KM HEADING ELEVATION [ROLL]')
         print('regolith 0/1 | surge 0..1 | phase ASH/TOS DEGREES RADII | phases [RADII]')
         print("twilight 0/1 | compare original and shared Telios twilight lighting")

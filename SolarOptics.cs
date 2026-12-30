@@ -146,7 +146,7 @@ namespace Radiance
                     _solarSlot=slot;
                     _diskQueued=true;
                     _solarScreen=new Vector4(sx,sy,focal*ratio,peak);
-                    _solarGain=new Vector4(Mathf.Clamp(_solarGlare.Value,0,3),Mathf.Clamp(_solarGhosts.Value,0,3),
+                    _solarGain=new Vector4(Mathf.Clamp(_liveSolarGlare ?? _solarGlare.Value,0,3),Mathf.Clamp(_solarGhosts.Value,0,3),
                         Mathf.Clamp(_solarRays.Value,0,3),focal);
                 }
                 _solarStatus=status==1 ? "drawn" : "ready";

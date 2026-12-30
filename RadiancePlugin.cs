@@ -1463,12 +1463,12 @@ namespace Radiance
                 _tonemapWanted = _tonemapOn.Value && _tonemapStrength > 0.001f
                                  && _tonemap != null && _tonemap.Resolve(_graderType);
 
-                _bloomIntensity = Mathf.Max(0f, _bloomIntensityCfg.Value);
-                _threshold = _thresholdCfg.Value;
+                _bloomIntensity = Mathf.Max(0f, _liveBloomIntensity ?? _bloomIntensityCfg.Value);
+                _threshold = _liveBloomThreshold ?? _thresholdCfg.Value;
                 _knee = _kneeCfg.Value;
                 _bloomDownsample = _bloomDownsampleCfg.Value;
                 _bloomBlur = _bloomBlurCfg.Value;
-                _bloomWanted = !_bloomBypass && _bloomOn.Value && _bloomIntensity > 0.001f
+                _bloomWanted = !_bloomBypass && (_liveBloom ?? _bloomOn.Value) && _bloomIntensity > 0.001f
                                && _bloom != null && _bloom.Resolve();
                 _gradeLive = _graderPatched;
             }
