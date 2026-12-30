@@ -87,6 +87,53 @@ namespace Radiance
         }
     }
 
+    // A mission can replace the view without replacing the Unity scene,
+    // camera, or active planet. Track the game's load cycle independently.
+    internal sealed class SceneArrival
+    {
+        bool initialized;
+        float started, finished, waiting;
+        public bool Loading { get; private set; }
+        public bool Pending { get; private set; }
+
+        public bool Update(bool loading, float start, float finish)
+        {
+            bool changed = !initialized || Loading != loading ||
+                           start != started || finish != finished;
+            initialized = true;
+            Loading = loading;
+            started = start;
+            finished = finish;
+            if (changed) { Pending = true; waiting = 0; }
+            return changed;
+        }
+
+        public bool Accept(float light)
+        {
+            return !Loading && light > 0 && !float.IsInfinity(light);
+        }
+
+        // Track prediction until the first fresh measurement. Never wait
+        // indefinitely for a readback if metering is disabled or unsupported.
+        public bool Seed(bool measured, bool expectReadback, float dt)
+        {
+            if (!Pending) return false;
+            if (!Loading)
+            {
+                // Bound prediction-only tracking if callbacks stop arriving.
+                waiting += Math.Min(.1f, Math.Max(0, dt));
+                if (measured || !expectReadback || waiting >= 1f) Pending = false;
+            }
+            return true;
+        }
+
+        public static float DaylightFloor(float irradiance, float sunUp, float eclipse)
+        {
+            // At 200 units and the default key this gives ~0.015x before EV bias.
+            return Math.Max(0, irradiance) * .11f * sunUp * eclipse;
+        }
+    }
+
     internal sealed class StopFilter
     {
         bool seeded;

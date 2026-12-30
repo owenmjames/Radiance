@@ -12,6 +12,20 @@ class DaylightMeter
            SkyAdaptation.LimitedGain(.125f,1,4)!=.5f || SkyAdaptation.LimitedGain(.125f,1)!=.125f ||
            SkyAdaptation.LimitedGain(.5f,.75f,4)!=.75f || SkyAdaptation.LimitedGain(0,1)!=0)
             throw new Exception("Scene gain limit");
+        var scene = new SceneArrival();
+        if (!scene.Update(true,0,0) || scene.Accept(1) || !scene.Seed(false,true,1))
+            throw new Exception("loading screen");
+        if (!scene.Update(false,0,1) || scene.Accept(0) || scene.Accept(float.NaN) ||
+            !scene.Seed(false,true,1) || !scene.Accept(.3f) || !scene.Seed(true,true,.01f) ||
+            scene.Seed(true,true,.01f) || scene.Update(false,0,1))
+            throw new Exception("first measurement must seed once");
+        if (!scene.Update(true,2,1) || !scene.Update(false,2,3) ||
+            !scene.Seed(false,false,.01f) || scene.Pending || !scene.Update(false,4,5))
+            throw new Exception("same-body load, disabled meter or skipped load frame");
+        for(int i=0;i<120;i++) scene.Seed(false,true,.01f);
+        if(scene.Pending || SceneArrival.DaylightFloor(200,0,1)!=0 ||
+           SceneArrival.DaylightFloor(200,1,0)!=0 || SceneArrival.DaylightFloor(200,1,1)!=22)
+            throw new Exception("arrival timeout or daylight guard");
         var m=new AdaptiveMeter();
         foreach(int radius in new[]{0,2,4,6,8,10,12})
         {

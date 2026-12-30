@@ -82,8 +82,27 @@ Shaded terrain, buildings and spacecraft should pick up light from the same sky 
 Tester report for 0.52.12 RC1 — the menu planet appears washed out for several seconds on cold launch. Daytime bases and stations can show the same flash after loading.
 
 - [ ] Trace the first visible frames. Log renderer readiness, predicted luminance, the first valid scene histogram, adapted luminance and gain. Check whether a loading screen seeds the meter or the previous view carries over. `Exposure.Evaluate` already seeds its first target immediately, but `ResetMeter()` clears only the histogram filter.
-- [ ] On startup and genuine scene loads, including destinations on the same body, discard stale readbacks and ignore loading screens. Seed adaptation from the new camera’s lighting estimate before the first visible draw. If the estimate is unavailable, use a conservative daylight gain for known sunlit views. Correct once from the first valid scene histogram, then resume normal adaptation. Preserve exposure compensation, the 1× ceiling and ordinary in-flight light changes.
+- [x] Implemented in 0.52.16. On startup and genuine scene loads, including destinations on the same body, discard stale readbacks and ignore loading screens. Seed adaptation from the new camera’s lighting estimate before the first visible draw. If the estimate is unavailable, use a conservative daylight gain for known sunlit views. Correct once from the first valid scene histogram, then resume normal adaptation. Preserve exposure compensation, the 1× ceiling and ordinary in-flight light changes.
 - [ ] Record cold launch, daylight base and station loads, night-to-day reloads on the same body, and the reverse. Compare the first visible frame with the settled view at a fixed camera angle. Check for clipped terrain, a second brightness jump when metering starts, or an overly dark night arrival.
+
+The 0.52.15 N31 menu log showed atmospheric light at 200.2 on frame 8784
+and 1.936 on frame 9192. The exact contribution of loading frames versus
+retained adaptation still needs live verification. Check the new `Arrival`
+lines for predicted and measured gain. The initial daylight estimate uses
+11% of stellar irradiance weighted by daylight and eclipse visibility. The
+meter ignores loading screens, rejects stale callbacks and seeds again on
+the first positive reading. Prediction-only startup tracking is time limited.
+
+### Native image regression checks
+
+- [ ] Review the N31 reference frames with the current atmosphere tables before
+  updating any visual thresholds. On DXVK the legacy 180 km limb test exits
+  with code 26. At (256,199) green was 0.232 against a 0.25 minimum. The
+  ordering of the blue gradient was intact. A diagnostic run that continued
+  past failed assertions also flagged 37, 43, 44, 48, 57, 62 and 63 (terrain,
+  sky colour, distant views and scattering). Check both legacy and unified
+  paths and update the fixture to exercise the shipped phase tables. The
+  native harness does not run the managed exposure code.
 
 ## 3. Planetshine from N31, Ashir and Telios
 

@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.52.15")]
+    [BepInPlugin(Guid, "Radiance", "0.52.16")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -652,7 +652,7 @@ namespace Radiance
             SetUpPatches();
             InstallEyeBridge();
 
-            for (int attempt = 0; attempt < 600; attempt++)
+            for (int attempt = 0; attempt < 640; attempt++)
             {
                 if (_binding.ResolveInstances())
                 {
@@ -665,7 +665,7 @@ namespace Radiance
 
                     yield break;
                 }
-                yield return new WaitForSeconds(0.5f);
+                yield return new WaitForSecondsRealtime(attempt < 40 ? 0.05f : 0.5f);
             }
 
             Logger.LogWarning("Game lighting sources never went live; Radiance stays idle.");
@@ -1012,7 +1012,9 @@ namespace Radiance
             _lastMeterTotal = data.Length;
             _lastMeterNaN = nans;
             if (valid == 0) return;
-            _histLight = _histogram.Read(_instance._highlightPriority.Value, _captureDaylight);
+            float light = _histogram.Read(_instance._highlightPriority.Value, _captureDaylight);
+            if (_instance._arrival.Pending && !_instance._arrival.Accept(light)) return;
+            _histLight = light;
             _darkFraction = _histogram.DarkFraction;
             _measuredScale = _captureScale;
             _measuredLuminance = (float)(sum / valid);
@@ -1314,6 +1316,38 @@ namespace Radiance
         private void OnDisable() { Camera.onPreCull-=PreparePoints; Camera.onPreRender-=SchedulePointRestore; StopPoints(); EndDiskProbe(); Camera.onPostRender-=DrawOutposts; if (_pointMaterial) Destroy(_pointMaterial); Camera.onPostRender-=RestoreStarLight; StopMoons(); EndSurvey(); StopDesktop(); RestoreExternalHud(); }
         private void RestoreStarLight(Camera c) { _norenStar.RestoreLightPostRender(c); }
 
+        private readonly SceneArrival _arrival = new SceneArrival();
+        private bq _missionLoader;
+        private xo _loaderRoot;
+        private GameObject _initialScreen;
+        private bool _logSeed;
+
+        private void TrackArrival()
+        {
+            var root = _binding.BodySource as xo;
+            if (root != _loaderRoot)
+            {
+                _loaderRoot = root;
+                _missionLoader = root ? root.GetComponent<bq>() : null;
+                var environment = root ? root.GetComponent<xz>() : null;
+                _initialScreen = environment ? environment.initialLoadingScreen : null;
+            }
+            bool loading = (_missionLoader && _missionLoader.missionLoadingInProgress) ||
+                           (_initialScreen && _initialScreen.activeInHierarchy);
+            if (!_arrival.Update(loading, _missionLoader ? _missionLoader.gameLoadStartTime : 0,
+                                 _missionLoader ? _missionLoader.gameLoadFinishedTime : 0)) return;
+            // Invalidate queued GPU work even for two destinations on N31.
+            _viewGeneration++;
+            _meterWanted = false;
+            _measuredLuminance = _measuredP99 = -1f;
+            _darkFraction = 0;
+            _exposure.ResetMeter();
+            _nightVision.Reset();
+            _starBoost = 1f;
+            _meterFrames = _meterEvery;
+            _logSeed = !loading;
+        }
+
         private void LateUpdate()
         {
             if (!_enabled.Value) { RestoreExternalHud(); return; }
@@ -1368,6 +1402,7 @@ namespace Radiance
             }
             if (!_armed) return;
 
+            TrackArrival();
             Camera cam = ResolveCamera();
             if (cam == null) return;
 
@@ -1410,7 +1445,7 @@ namespace Radiance
                 _airNotice=Time.realtimeSinceStartup+2.5f;
                 Logger.LogInfo($"N31 view={AirViews[_airView]} gain={_exposure.Gain:G5}");
             }
-            _meterWanted = _airView==0 && _graderPatched && ((_autoExposure.Value && _preferMeasured.Value) || _showOverlay.Value);
+            _meterWanted = !_arrival.Loading && _airView==0 && _graderPatched && ((_autoExposure.Value && _preferMeasured.Value) || _showOverlay.Value);
             if (!_meterWanted) _measuredLuminance = -1f;
             _meterEvery = Mathf.Max(1, _meterInterval.Value);
             _meterSize = _meterResolution.Value;
@@ -1426,8 +1461,23 @@ namespace Radiance
                 Logger.LogInfo($"Desktop exposure hold={_holdGain} gain={_exposure.Gain:G5}");
                 _nextSample=0;
             }
-            if (!_holdGain && !_liveHold && _airView==0) _exposure.Evaluate(_model, cam, RenderSettings.ambientProbe,
-                               ExposureConfig(), Time.deltaTime);
+            if (!_holdGain && !_liveHold && _airView==0)
+            {
+                var config = ExposureConfig();
+                bool measure = _graderPatched && config.PreferMeasured && !_meterUnsupported;
+                bool seed = _arrival.Seed(config.PreferMeasured && config.MeasuredLuminance >= 0, measure, Time.unscaledDeltaTime);
+                float floor = seed && measure
+                    ? SceneArrival.DaylightFloor(config.StarIrradiance, _model.SunUp, _model.EclipseFactor)
+                    : 0f;
+                _exposure.Evaluate(_model, cam, RenderSettings.ambientProbe, config, Time.deltaTime, seed, floor);
+                if (seed && !_arrival.Loading && (_logSeed || _exposure.UsingMeasured))
+                {
+                    _logSeed = false;
+                    Logger.LogInfo($"Arrival frame={Time.frameCount} body={body} camera={cam.name} " +
+                        $"predicted={_exposure.PredictedLuminance:G5} measured={_exposure.UsingMeasured} " +
+                        $"target={_exposure.SceneLuminance:G5} gain={_exposure.Gain:G5}");
+                }
+            }
 
             _renderScale = _preExposure.Value && _autoExposure.Value
                 ? _exposure.Gain * Mathf.Max(0f, _renderReference.Value)

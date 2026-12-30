@@ -80,7 +80,7 @@ namespace Radiance
         private static readonly Color[] OneResult = new Color[1];
 
         public void Evaluate(SceneModel m, Camera cam, SphericalHarmonicsL2 probe,
-                             ExposureSettings s, float dt)
+                             ExposureSettings s, float dt, bool seed = false, float startupFloor = 0f)
         {
             BodyTerm = StarTerm = VesselTerm = SkyTerm = 0f;
             Dominant = "<none>";
@@ -163,12 +163,12 @@ namespace Radiance
             }
             else
             {
-                SceneLuminance = PredictedLuminance;
+                SceneLuminance = Mathf.Max(PredictedLuminance, startupFloor);
             }
 
             // --- adaptation ---
             float target = Mathf.Log(SceneLuminance, 2f);
-            if (!_seeded)
+            if (!_seeded || seed)
             {
                 _adaptedLog = target;
                 _seeded = true;
