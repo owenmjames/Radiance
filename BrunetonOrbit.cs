@@ -49,10 +49,11 @@ namespace Radiance
             public bool ChangedSky, HidSky, HidShell, HidGround;
             public bool ProxyAir, EarlyFarAir, InsideAir, TerrainDepth, UnifiedFrame;
             public bool ConfirmedOrbit, Failed, MissingLogged, Queued;
+            public bool UseGroundLight, FarGroundLight;
             public float AirRadius, LastAirLog, GlobeOffsetKm;
             public Vector3 ToGlobe;
             public int AirFrame = -1;
-            public Color Indirect, SunFilter;
+            public Color Indirect, SunFilter, GroundFilter;
             public float MeterDaylight, CloudMu = 1f;
             public AirState(AtmosphereProfile profile) { Profile = profile; }
         }
@@ -345,12 +346,18 @@ namespace Radiance
                 s.MeterDaylight = 0;
                 s.CloudMu = 1f;
                 s.SharedLighting = 0f;
+                s.UseGroundLight = false;
+                s.FarGroundLight = false;
                 if (!distant && (s.InsideAir || s.UnifiedFrame))
                 {
                     float mu = Vector3.Dot(rel.normalized, star.normalized);
                     s.SunFilter = SunFilter(s, height * units, mu);
                     if (s.UnifiedFrame && s.InsideAir)
                     {
+                        float farAlt = Mathf.Lerp(height * units, 0f,
+                            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3f, 5f, height * units)));
+                        s.GroundFilter = SunFilter(s, farAlt, mu);
+                        s.UseGroundLight = globeOpacity < 1f && _replacingSun && _directWithoutLocalShadow.HasValue;
                         s.CloudMu = mu;
                         // Changing the terrain camera must not change the illuminant.
                         // Keep the local approximation through daylight too.
@@ -536,7 +543,8 @@ namespace Radiance
         private void HideLegacySky(Camera c)
         {
             if (!_skyQueued) return;
-            if (c == _mid && _localAir != null && _localAir.UnifiedFrame && (!_probeChanged || _localAir.SharedLighting > 0f))
+            if (c == _mid && _localAir != null && _localAir.UnifiedFrame &&
+                (!_probeChanged || _localAir.SharedLighting > 0f || _localAir.FarGroundLight))
             {
                 try { ApplyLocalAirLight(_localAir); } catch (Exception e) { AirError(_localAir, e); }
                 return;
@@ -591,7 +599,11 @@ namespace Radiance
                         BeforeAlpha(s, _mid);
                         SetRays(_far, units, 1, s.AirData, s.GlobeOffsetKm / s.Profile.ShellKm, true);
                         if (!s.UnifiedFrame) ApplyLocalAirLight(s);
-                        else if (s.SharedLighting > 0f) ApplyLocalAirLight(s, s.SharedLighting);
+                        else
+                        {
+                            if (s.SharedLighting > 0f) ApplyLocalAirLight(s, s.SharedLighting);
+                            if (s.UseGroundLight) ApplyFarGroundLight(s);
+                        }
                     }
                     if (s.GroundSky && !s.GroundSky.forceRenderingOff)
                     {
@@ -633,6 +645,27 @@ namespace Radiance
                 }
                 catch (Exception e) { AirError(s, e); }
             }
+        }
+
+        private void ApplyFarGroundLight(AirState s)
+        {
+            if (!_binding.StarLight || !_replacingSun || !_directWithoutLocalShadow.HasValue) return;
+            if (!_filteredStar)
+            {
+                _filteredStar = _binding.StarLight;
+                _originalStar = _filteredStar.color;
+            }
+            if (!_beforeDiskLight.HasValue) _beforeDiskLight = _filteredStar.intensity;
+            Color star = _norenStar.ApplyStarTint(_originalStar);
+            float i1 = _directWithoutLocalShadow.Value;
+            Color gf = s.GroundFilter;
+            Color locRgb = new Color(star.r * gf.r * i1, star.g * gf.g * i1, star.b * gf.b * i1, star.a);
+            float peak = Mathf.Max(locRgb.r, Mathf.Max(locRgb.g, locRgb.b));
+            _filteredStar.intensity = peak;
+            _filteredStar.color = peak > 1e-6f
+                ? new Color(locRgb.r / peak, locRgb.g / peak, locRgb.b / peak, star.a)
+                : new Color(0f, 0f, 0f, star.a);
+            s.FarGroundLight = true;
         }
 
         private void ApplyLocalAirLight(AirState s, float blend = 1f)
