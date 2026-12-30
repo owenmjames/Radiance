@@ -237,8 +237,8 @@ void mainCRTStartup(void) {
         fclose(tables);
         CHECK(OrbitSetMiePhase(orbit,phase,256));
         float r=telios?2703.1f:6360.f;
-        float air[12]={r,r+100,100,200*r+10000,telios?.7723f:.7397f,
-            telios?.370830f:.396235f,telios?.120911f:.144028f,0,0,.01380535f,1,0};
+        float air[12]={r,r+100,100,200*r+10000,telios?.7415f:.7397f,
+            telios?.406517f:.396235f,telios?.156297f:.144028f,0,0,.01380535f,1,0};
         CHECK(OrbitSetAtmo(orbit,air));
         // Scatter-only diagnostic. Parallel rays toward the star, one
         // blocked by the 1.5 km depth strip, one continuing into open sky.
@@ -266,7 +266,7 @@ void mainCRTStartup(void) {
     if(telios) {
         // The station strip at x=310 gives the same 1.5 km path in both passes.
         // Feed identical pre-lit RGB. Only the old Far path should attenuate twice.
-        float air[12]={2703.1f,2803.1f,100,550620,.70f,.437202f,.176788f,0,.025f,.01380535f,0,0};
+        float air[12]={2703.1f,2803.1f,100,550620,.7415f,.406517f,.156297f,0,.025f,.01380535f,0,0};
         CHECK(OrbitSetAtmo(orbit,air));
         float data[40]={0,0,2704.6f,-1, 1,0,0,1, 0,0,-1,.75f, 0,0,0,0, 0,0,0,1};
         for(int j=-10;j<=2;j++) {

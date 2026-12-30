@@ -43,16 +43,16 @@ int main(int argc, char **argv){
  //   atmo_airDensity_Divisor = 60 -> rho0 = 1.196/60 = 0.01993 kg/m^3 (Mars-like)
  //   atmo_airDensity_PowDivisor = 60000 -> H = 60000 / |ln(0.00055)| = 7994 m ~ 8.0 km
  //   CO2 Rayleigh scattering cross-section/mass ~ 1.51x air -> 0.0252x Earth beta_R
- //   Zero O2/O3 ozone; Martian mineral dust from tools/mie_phase.py
- //   (r_eff=1.5 um, v_eff=0.3, n=1.50, k=0.015/0.006/0.0018; H=6 km, tau_550=0.045).
+ //   Zero O2/O3 ozone; grey mineral dust from tools/mie_phase.py
+ //   (r_eff=1.5 um, v_eff=0.3, n=1.52, k=0.0025/0.0022/0.0020; H=6 km, tau_550=0.045).
  //   Under the same M3.2V 3350 K NOREN_STAR spectrum.
  const Profile telios = {
    "Telios", "Telios.bin", "TeliosSky.bin",
    2703100.0, 2803100.0,
    8000.0, 0.0252, 0.0,
-   6000.0, 0.045, -0.1076,
-   {0.6903, 0.8466, 0.9550}, 0.7723,
-   {0.18, 0.25, 0.28},
+   6000.0, 0.045, -0.1741,
+   {0.9092, 0.9317, 0.9453}, 0.7415,
+   {0.135, 0.152, 0.124},
    {0.433, 1.00, 1.542}
  };
  const Profile *p = nullptr;

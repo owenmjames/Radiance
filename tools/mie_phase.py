@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate finite-disk Lorenz-Mie phase tables for Telios and N31.
 
-Models Martian-like mineral dust (Wolff et al. 2009; Tomasko et al. 1999;
+Retains the Telios particle size prior (Wolff et al. 2009; Tomasko et al. 1999;
 Ockert-Bell et al. 1997) with a modified-gamma size distribution:
   r_eff = 1.5 um, v_eff = 0.3, spherical grains (Babinet diffraction peak
   is preserved for irregular grains; the sharp spherical 180 deg glory is
@@ -25,15 +25,17 @@ import sys
 SAMPLES = 256
 PROFILES = {
     "telios": {
+        # Grey silicate analogue. SCIENCE.md separates this optical prior
+        # from the measured biome texture means used for ground reflection.
         "out": "TeliosMie.bin",
         "r_eff": 1.5,
         "v_eff": 0.3,
         "dr": 0.08,
         "r_max": 8.0,
         "bands": (
-            ("R", 0.680, complex(1.50, 0.0018)),
-            ("G", 0.550, complex(1.50, 0.0060)),
-            ("B", 0.440, complex(1.50, 0.0150)),
+            ("R", 0.680, complex(1.52, 0.0020)),
+            ("G", 0.550, complex(1.52, 0.0022)),
+            ("B", 0.440, complex(1.52, 0.0025)),
         ),
     },
     # Saharan-like mineral dust (Dubovik et al. 2002 AERONET; Di Biagio et al. 2019).

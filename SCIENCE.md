@@ -175,39 +175,62 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
 - **Precomputed LUT (`Bruneton/Telios.bin` + `TeliosSky.bin` + `TeliosMie.bin`):**
   - Model radius `R = 2,703.1 km`, top `T = 2,803.1 km` (`100 km` shell covering `65.6 km` space threshold).
   - CO₂ Rayleigh scattering: `H_ray = 8.0 km`, `β_R = 0.0252 × β_R(Earth)` (`(1/60)` density × `1.51` CO₂ cross-section/mass ratio). Zero O₂/O₃ ozone.
-  - Mineral dust haze: `H_dust = 6.0 km`, vertical `τ₅₅₀ = 0.045`, exact
-    Bohren–Huffman Lorenz–Mie solver (`tools/mie_phase.py`) integrated over a
-    modified-gamma Martian dust distribution (`r_eff = 1.5 µm`, `v_eff = 0.3`,
-    `r ∈ [0.06, 8.0] µm`, `dr = 0.08 µm`, Wolff et al. 2009 / Tomasko et al.
-    1999 / Ockert-Bell et al. 1997):
-    - `R (680 nm, m = 1.50 + 0.0018i)`: `Cext = 1.4881`, `ω₀ = 0.9550`, `g = 0.7293`
-    - `G (550 nm, m = 1.50 + 0.0060i)`: `Cext = 1.4569`, `ω₀ = 0.8466`, `g = 0.7723`
-    - `B (440 nm, m = 1.50 + 0.0150i)`: `Cext = 1.4200`, `ω₀ = 0.6903`, `g = 0.8378`
-    - Coarse-mode Ångström exponent `(440–680 nm) = -0.1076`, ground albedo
-      `(0.18, 0.25, 0.28)` (`B, G, R`), flux-weighted scalar asymmetry
-      `g = 0.7723` for multiple scattering.
-  - Shared M3.2V `3,350 K` `NOREN_STAR` spectrum `{0.433, 1.00, 1.542}` (exact
-    RGB Mie extrapolation `[1.0, 0.370830, 0.120911]`).
-  - Phase LUT (`Bruneton/TeliosMie.bin`): `256 × 4` float32 `(R, G, B, 0)`
-    sampled uniformly in `u = sin(θ/2) = sqrt(0.5 · (1 − cos θ))`, normalized
-    to `1.0 sr⁻¹` per channel, bound to `t8` when `atmoNight.z > 0` (profiles
-    without a `MiePhaseFile` fall back to scalar HG). Stronger forward
-    diffraction in blue concentrates blue light near Noren. The final hue also
-    depends on the incident spectrum, transmission and exposure.
-  - Bake stats: `tr zenith = [0.9536, 0.9531, 0.9502]`, `tr horiz = [0.2856,
-    0.2832, 0.2661]`, `sc max = [1.6943, 0.8403, 0.2473, 1.2803]`, `0` NaN/Inf.
-    `TeliosSky.bin` max (noon) = `(1.000, 0.572, 0.209)` (raw `[0.0699, 0.0400,
-    0.0146]`).
-  - *Approximations:* The 4-order multiple-scattering table in `Telios.bin`
-    still uses Bruneton's scalar HG asymmetry (`g = 0.7723`); the disk-averaged
-    3-channel `0°–120°` Lorenz–Mie curve is applied in `Bloom.hlsl` to the
-    single-scattering Mie term (which dominates the near-solar blue corona).
-    Above `120°`, coherent spherical rainbow/glory interference peaks are
-    suppressed smoothly (`15°` Hermite blend) into a gentle `1.35×` rough-grain
-    backscatter rise (Pollack & Cuzzi 1980; Volten et al. 2001), replacing the
-    unphysical `9×` orange spherical glory at `170°` with `P(0°) = 11.577 /
-    19.308 / 35.534`, `P(180°) = 0.0098 / 0.0086 / 0.0064`, and pre-disk
-    `g = 0.7781 / 0.8062 / 0.8537` (`R/G/B`).
+  - **Why grey dust on Telios (0.52.15).** The two diffuse textures in
+    `SolidPlanetMat_010_TELIOS` have a slight green-grey cast. The previous
+    ground model assumed RGB `(0.28, 0.25, 0.18)`, with substantially more red
+    than blue. In particular, orange light on the terrain at T99 already
+    includes Noren's spectrum, atmospheric scattering and display adaptation.
+    Using that apparent colour as ground reflectance would count the lighting twice.
+  - **Ground estimate.** In the local game's `sharedassets1.assets`, follow
+    `_TexBiome1DiffSpec` and `_TexBiome2DiffSpec` on that material. Decode the
+    RGB channels of each 2048² base level from sRGB to linear before averaging
+    all texels. Exclude the specular alpha channel.
+
+    | Diffuse texture | Mean linear R | G | B |
+    | --- | ---: | ---: | ---: |
+    | `TOS_tex_2048_002_seamless` | 0.1306 | 0.1628 | 0.1459 |
+    | `TOS_tex_2048_001_seamless` | 0.1172 | 0.1413 | 0.1241 |
+
+    Equal weighting gives the Lambertian boundary RGB `(0.124, 0.152, 0.135)`.
+    Biome coverage and material shading vary, so this is an estimate for
+    atmospheric multiple scattering only. The terrain textures, planetshine
+    calibration and whole-body Bond albedo remain unchanged.
+  - **Airborne grains.** Surface colour alone cannot identify the mineralogy
+    of suspended dust. We assume that local fines resemble the muted surface
+    and use a weakly wavelength-dependent silicate analogue. [Di Biagio et al.
+    (2019)](https://acp.copernicus.org/articles/19/15503/2019/) measured real
+    refractive indices around 1.48–1.55 and found visible absorption varied
+    with iron oxide content in terrestrial mineral dust. These measurements
+    motivate the range. The three absorption values below are modelling choices
+    for Telios. They reduce the old blue-to-red absorption-index ratio from
+    8.33 to 1.25, preserving some extra blue absorption.
+  - **Reproduction.** Run `python3 tools/mie_phase.py telios` then
+    `bash Bruneton/generate.sh telios`. Keep the Mars-inspired modified-gamma
+    size distribution (`r_eff = 1.5 µm`, `v_eff = 0.3`, radii 0.06–8 µm
+    in 0.08 µm steps), dust scale height 6 km and vertical τ₅₅₀ = 0.045.
+    This keeps the dust column at 550 nm fixed while changing spectral absorption.
+
+    | Band | Complex index | Relative extinction at fixed number density (550 nm = 1) | Single-scattering albedo | Spherical g |
+    | --- | --- | ---: | ---: | ---: |
+    | 680 nm | 1.52 + 0.0020i | 1.0457 | 0.9453 | 0.7118 |
+    | 550 nm | 1.52 + 0.0022i | 1.0000 | 0.9317 | 0.7415 |
+    | 440 nm | 1.52 + 0.0025i | 0.9693 | 0.9092 | 0.7663 |
+
+    The four-order bake approximates extinction with the 440–680 nm Ångström
+    exponent −0.1741 and uses the green-band scalar `g = 0.7415`. The Mie
+    reconstruction factors are `(1, 0.406517, 0.156297)` in RGB, computed as
+    `(λ/680)^(4 − Ångström) × ω₀(λ)/ω₀(680)`. Single scattering uses the
+    disk-averaged phase and rough-grain backscatter treatment described above.
+    The 256-sample table gives RGB phase values of `(11.601, 17.726, 27.718)`
+    at 0° and `(0.0112, 0.0093, 0.0074)` at 180° in inverse steradians.
+  - **What changed in the bake.** With the same 3,350 K star, ground-level
+    diffuse sky irradiance at noon shifts from RGB `(1, 0.572, 0.209)` to
+    `(1, 0.635, 0.271)` normalized to red. At zero solar elevation the blue
+    channel increases by about 30% while red changes by less than 1%
+    (mean of columns 31 and 32, row 0 of `TeliosSky.bin`). These are linear
+    hemisphere-integrated values before grading. A warm sunset remains
+    plausible under Noren. Zenith transmittance is `(0.9531, 0.9531, 0.9512)`
+    and grazing transmittance is `(0.2808, 0.2832, 0.2708)`.
   - **No airglow** (`AirglowScale = 0`); **pressure-scaled night scatter** (`NightScatterScale = 0.025`); **no clouds** (`HasClouds = false`); **`TeliosGlobeSpecular = 0`** (removes unclamped back-side Phong glare from `SolidPlanetGamma_III`).
 - **Key multi-world runtime findings:**
   - Telios uses linear sky irradiance. The normal daytime probe scale stays at zero. In 0.52.14, local twilight uses the same filtered Unity light and sky probe across the 1,500 m camera boundary. Previously Far could receive direct light through the broad eclipse ramp while Mid saw a fully hidden disk. The Far atmosphere pass now skips duplicate surface lighting in proportion to the shared contribution, retaining view extinction and in-scattering.

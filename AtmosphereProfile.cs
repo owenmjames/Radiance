@@ -93,7 +93,7 @@ namespace Radiance
         // Telios thin CO2/dust atmosphere matching TeliosAtmoFix rebalance:
         //   rho0 = 0.01993 kg/m^3, H = 8.0 km, zero ozone, dust tau_550 = 0.045,
         //   H_dust = 6.0 km, exact Bohren-Huffman Lorenz-Mie phase LUT (TeliosMie.bin,
-        //   r_eff = 1.5 um, v_eff = 0.3, n = 1.50, k = 0.015/0.006/0.0018),
+        //   r_eff = 1.5 um, v_eff = 0.3, n = 1.52, k = 0.0025/0.0022/0.0020),
         //   under M3.2V 3350 K NOREN_STAR.
         //   Airglow disabled (thin CO2 world); night scatter scaled by density (~1/40).
         //   LinearSkyProbe=true avoids .gamma inflation in SphericalHarmonicsL2.
@@ -106,9 +106,9 @@ namespace Radiance
             skyFile: "TeliosSky.bin",
             bottomKm: 2703.1f,
             topKm: 2803.1f,
-            mieG: 0.7723f,
-            extrapG: 0.370830f,
-            extrapB: 0.120911f,
+            mieG: 0.7415f,
+            extrapG: 0.406517f,
+            extrapB: 0.156297f,
             airglowScale: 0f,
             nightScatterScale: 0.025f,
             hasClouds: false,

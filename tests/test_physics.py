@@ -22,7 +22,7 @@ class OpticalTables(unittest.TestCase):
         nm = np.array([680., 550., 440.])
         ozone = np.array([1.209e-25, 3.5e-25, 1.582e-26])
         for world, density, tau, exponent, du in [
-                ("N31", 1., .09, -.1361, 300), ("Telios", .0252, .045, -.1076, 0)]:
+                ("N31", 1., .09, -.1361, 300), ("Telios", .0252, .045, -.1741, 0)]:
             with self.subTest(world=world):
                 raw = np.fromfile(TABLES / (world + ".bin"), dtype="<f2")
                 self.assertEqual(raw.size, (256 * 64 + 256 * 128 * 32) * 4)
@@ -44,7 +44,7 @@ class OpticalTables(unittest.TestCase):
         # Reference samples from the mineral dust bake at 3350 K.
         for world, index, reference in [
                 ("N31", (1, 127, 6, 13), .00410461),
-                ("Telios", (24, 127, 7, 5), .274658)]:
+                ("Telios", (24, 127, 7, 5), .266846)]:
             data = np.memmap(TABLES / (world + ".bin"), mode="r", dtype="<f2",
                              offset=256 * 64 * 8, shape=(32, 128, 8, 32, 4))
             self.assertAlmostEqual(float(data[index + (3,)]), reference,
