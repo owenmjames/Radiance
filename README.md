@@ -95,7 +95,7 @@ Use the **Windows x64** version of *Flight of Nova* with **Direct3D 11** and **B
 1. Close the game. In Steam, open **Manage → Browse local files**. You should see `FlightOfNova.exe` and your existing `BepInEx` folder.
 2. If upgrading, move the old `Radiance.dll` and the entire `RadianceBloom` directory out of `BepInEx/plugins`. For a clean test, move `BepInEx/config/owen.floo.radiance.cfg` outside the game folder and keep it as a backup. Existing settings can override them.
 3. Remove standalone copies of `TeliosAtmoFix.dll`, `AshirAtmoRemoval.dll`, `DynamicSky.dll` and `BlackSky.dll` from the plugins folder. The first two fixes are built in. Radiance normally stands down if it detects Dynamic Sky.
-4. Extract the candidate ZIP. Copy its **BepInEx** folder into the game folder and merge it with the existing folder. Keep both DLLs and all four atmosphere tables from the same build.
+4. Extract the candidate ZIP. Copy its **BepInEx** folder into the game folder and merge it with the existing folder. Keep both DLLs and all six atmosphere tables from the same build.
 
 ```text
 FlightOfNova.exe
@@ -106,8 +106,10 @@ BepInEx/
       RadianceBloom.dll
       N31.bin
       N31Sky.bin
+      N31Mie.bin
       Telios.bin
       TeliosSky.bin
+      TeliosMie.bin
       Bruneton-LICENSE.txt
 ```
 

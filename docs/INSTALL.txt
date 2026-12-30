@@ -30,8 +30,10 @@ Install or upgrade
    BepInEx/plugins/RadianceBloom/RadianceBloom.dll
    BepInEx/plugins/RadianceBloom/N31.bin
    BepInEx/plugins/RadianceBloom/N31Sky.bin
+   BepInEx/plugins/RadianceBloom/N31Mie.bin
    BepInEx/plugins/RadianceBloom/Telios.bin
    BepInEx/plugins/RadianceBloom/TeliosSky.bin
+   BepInEx/plugins/RadianceBloom/TeliosMie.bin
    BepInEx/plugins/RadianceBloom/Bruneton-LICENSE.txt
 
 Windows checks

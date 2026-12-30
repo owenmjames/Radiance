@@ -129,15 +129,21 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     horizon cyan/sand/terrain-chroma tint hacks remain in `Bloom.hlsl`'s
     unified path. `aerosols(s)` uses the exact spectral Mie extrapolation
     factor `(1, 0.396235, 0.144028)`.
+  - Both dust tables average single scattering over Noren's uniformly bright
+    1.582° disk at the reference distance. `tools/mie_phase.py` uses 16
+    equal-solid-angle rings and 32 azimuths per half-ring, then normalizes
+    the linearly interpolated table over the sphere. The phase average assumes
+    the full disk even when the separate horizon visibility term fades.
+    Regenerate with `python3 tools/mie_phase.py n31` and `python3 tools/mie_phase.py telios`.
   - **Phase LUT (`Bruneton/N31Mie.bin`):** `256 × 4` float32 `(R, G, B, 0)`
-    parameterized uniformly in `u = sin(θ/2)`, normalized to `1.0 sr⁻¹` per
+    parameterized uniformly in `u = sin(θ/2)`, normalized to unit integral per
     channel, bound to `t8` (`atmoNight.z = 1`). Above `120°`, coherent spherical
     rainbow/glory peaks are suppressed smoothly (`15°` Hermite blend) into a
     gentle `1.35×` rough-grain backscatter rise (Pollack & Cuzzi 1980; Volten
-    et al. 2001), giving `P(0°) = 12.146 / 19.205 / 32.167`, `P(180°) = 0.0120 /
-    0.0094 / 0.0082`, and renormalized `g = 0.7555 / 0.7851 / 0.8100` (`R/G/B`).
+    et al. 2001), giving `P(0°) = 11.916 / 18.652 / 30.739`, `P(180°) = 0.0120 /
+    0.0094 / 0.0082`, and pre-disk `g = 0.7554 / 0.7851 / 0.8101` (`R/G/B`).
     *Approximations:* multiple scattering in `N31.bin` retains scalar HG
-    `g = 0.7397` while single scattering uses the exact `0°–120°` Lorenz–Mie
+    `g = 0.7397` while single scattering uses the disk-averaged `0°–120°` Lorenz–Mie
     curve plus the irregular-dust backscatter tail. In unified `Mid`, paths
     under `50 m` exit early and fade smoothly to `150 m` (`smoothstep(0.05,
     0.15, distance)`) so `FP16` `inscatter(r) − tr · inscatter(endR)` residuals
@@ -178,23 +184,22 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     sampled uniformly in `u = sin(θ/2) = sqrt(0.5 · (1 − cos θ))`, normalized
     to `1.0 sr⁻¹` per channel, bound to `t8` when `atmoNight.z > 0` (profiles
     without a `MiePhaseFile` fall back to scalar HG). Stronger forward
-    diffraction in blue yields a tight `~1–2°` pale steel-blue corona around
-    Noren's `1.58°` disk at sunset, transitioning through white into
-    butterscotch-orange dust away from the star.
+    diffraction in blue concentrates blue light near Noren. The final hue also
+    depends on the incident spectrum, transmission and exposure.
   - Bake stats: `tr zenith = [0.9536, 0.9531, 0.9502]`, `tr horiz = [0.2856,
     0.2832, 0.2661]`, `sc max = [1.6943, 0.8403, 0.2473, 1.2803]`, `0` NaN/Inf.
     `TeliosSky.bin` max (noon) = `(1.000, 0.572, 0.209)` (raw `[0.0699, 0.0400,
     0.0146]`).
   - *Approximations:* The 4-order multiple-scattering table in `Telios.bin`
-    still uses Bruneton's scalar HG asymmetry (`g = 0.7723`); the exact
+    still uses Bruneton's scalar HG asymmetry (`g = 0.7723`); the disk-averaged
     3-channel `0°–120°` Lorenz–Mie curve is applied in `Bloom.hlsl` to the
     single-scattering Mie term (which dominates the near-solar blue corona).
     Above `120°`, coherent spherical rainbow/glory interference peaks are
     suppressed smoothly (`15°` Hermite blend) into a gentle `1.35×` rough-grain
     backscatter rise (Pollack & Cuzzi 1980; Volten et al. 2001), replacing the
-    unphysical `9×` orange spherical glory at `170°` with `P(0°) = 11.754 /
-    19.761 / 36.854`, `P(180°) = 0.0097 / 0.0086 / 0.0064`, and renormalized
-    `g = 0.7782 / 0.8062 / 0.8536` (`R/G/B`).
+    unphysical `9×` orange spherical glory at `170°` with `P(0°) = 11.577 /
+    19.308 / 35.534`, `P(180°) = 0.0098 / 0.0086 / 0.0064`, and pre-disk
+    `g = 0.7781 / 0.8062 / 0.8537` (`R/G/B`).
   - **No airglow** (`AirglowScale = 0`); **pressure-scaled night scatter** (`NightScatterScale = 0.025`); **no clouds** (`HasClouds = false`); **`TeliosGlobeSpecular = 0`** (removes unclamped back-side Phong glare from `SolidPlanetGamma_III`).
 - **Key multi-world runtime findings:**
   - Telios uses linear sky irradiance. The normal daytime probe scale stays at zero. In 0.52.14, local twilight uses the same filtered Unity light and sky probe across the 1,500 m camera boundary. Previously Far could receive direct light through the broad eclipse ramp while Mid saw a fully hidden disk. The Far atmosphere pass now skips duplicate surface lighting in proportion to the shared contribution, retaining view extinction and in-scattering.

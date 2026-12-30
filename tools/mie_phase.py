@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate exact Bohren-Huffman Lorenz-Mie phase LUT for Telios dust.
+"""Generate finite-disk Lorenz-Mie phase tables for Telios and N31.
 
 Models Martian-like mineral dust (Wolff et al. 2009; Tomasko et al. 1999;
 Ockert-Bell et al. 1997) with a modified-gamma size distribution:
@@ -13,8 +13,7 @@ so the narrow forward diffraction lobe gets high angular resolution.
 Above 120 deg, coherent spherical rainbow/glory interference peaks are
 replaced smoothly by a gentle rough-grain backscatter rise (1.35x relative
 to 120 deg), approximating randomly oriented irregular mineral dust
-(Pollack & Cuzzi 1980; Volten et al. 2001) while preserving the exact
-0-120 deg Bohren-Huffman Mie forward diffraction peak.
+(Pollack & Cuzzi 1980; Volten et al. 2001) before averaging over Noren’s disk.
 Each channel is normalized so integral P(theta) dOmega = 1 (units: sr^-1),
 matching Bruneton's phase function convention in Shaders/Bloom.hlsl.
 """
@@ -165,6 +164,42 @@ def suppress_spherical_glory(p_norm, mus, theta_start=120.0, back_ratio=1.35, bl
     return [v / integral for v in out], integral, g_new / integral
 
 
+# Match StellarDisk.BakedAngularRadius and Bruneton/generate.cpp.
+NOREN_RADIUS = math.asin(math.sqrt(1361.0 / 5.670374419e-8) / 3350**2)
+
+
+def disk_average(phase, radius=NOREN_RADIUS, rings=16, spokes=32):
+    """Average a uniform stellar disk in solid angle, using axial symmetry."""
+    # Equal intervals of cos(rho) give equal-area rings. Only half of each
+    # ring is needed since the scattering angle depends on cos(azimuth).
+    offsets = []
+    for j in range(rings):
+        c = 1 - (1 - math.cos(radius)) * (j + 0.5) / rings
+        s = math.sqrt(1 - c*c)
+        for k in range(spokes):
+            offsets.append((c, s * math.cos(math.pi * (k + 0.5) / spokes)))
+
+    last = len(phase) - 1
+    out = []
+    for i in range(SAMPLES):
+        mu = 1 - 2 * (i / (SAMPLES - 1))**2
+        sine = math.sqrt(1 - mu*mu)
+        total = 0.0
+        for c, x in offsets:
+            cos_angle = mu*c + sine*x
+            index = last * math.sqrt(max(0, min(1, (1 - cos_angle)*0.5)))
+            lo = min(int(index), last - 1)
+            total += phase[lo] + (index - lo) * (phase[lo+1] - phase[lo])
+        out.append(total / len(offsets))
+    return out
+
+
+def solid_angle_integral(p):
+    # Integrate the shader's piecewise linear interpolant times 8*pi*u.
+    return 8 * math.pi / (6 * (len(p)-1)**2) * sum(
+        (3*i+1)*a + (3*i+2)*b for i, (a, b) in enumerate(zip(p, p[1:])))
+
+
 def main():
     args = sys.argv[1:]
     profile_name = "telios"
@@ -176,10 +211,11 @@ def main():
     )
     print(f"Profile '{profile_name}': r_eff={cfg['r_eff']} um, v_eff={cfg['v_eff']}, "
           f"dr={cfg['dr']} um, r_max={cfg['r_max']} um")
-    # Texel centers for linear sampling on [0, 1] matching Bloom.hlsl texel(u, 256).
+    # Resolve sub-texel changes across the disk before downsampling.
+    intervals = 4 * (SAMPLES - 1)
     mus = []
-    for i in range(SAMPLES):
-        u = i / (SAMPLES - 1)
+    for i in range(intervals + 1):
+        u = i / intervals
         mus.append(1.0 - 2.0 * u * u)
 
     results = {}
@@ -190,9 +226,13 @@ def main():
         if abs(norm - 1.0) > 0.01:
             raise ValueError(f"Channel {name} failed spherical normalization: {norm}")
         p_irr, irr_norm, g_irr = suppress_spherical_glory(p, mus)
-        results[name] = (ce, cs, w0, g_irr, p_irr, 1.0)
+        averaged = disk_average(p_irr)
+        energy = solid_angle_integral(averaged)
+        if not 0.99 < energy < 1.01:
+            raise ValueError(f"Unexpected disk integral {energy}")
+        results[name] = (ce, cs, w0, g_irr, averaged, energy)
         print(f"{name} ({int(lam*1000)}nm): Cext={ce:.4e} omega0={w0:.4f} "
-              f"g={g:.4f}->{g_irr:.4f} P(0)={p_irr[0]:.3f} P(180)={p_irr[-1]:.4f} "
+              f"g={g:.4f}->{g_irr:.4f} disk P(0)={averaged[0]/energy:.3f} P(180)={averaged[-1]/energy:.4f} "
               f"sph_int={norm:.5f} irr_int={irr_norm:.5f}")
 
     angstrom = -math.log(results["B"][0] / results["R"][0]) / math.log(0.440 / 0.680)
