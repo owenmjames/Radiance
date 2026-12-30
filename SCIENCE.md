@@ -57,14 +57,14 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
   | Body | Parent | `a` (M km / AU) | Stored `T` (d) | Corrected `T` (d) | Flux (`S⊕`) | Mass (kg) | Radius (km) |
   |:---|:---|---:|---:|---:|---:|---:|---:|
   | `KALDEN` | Star | `7.20` (`0.048`) | `3.85` | `6.61` | `4.85×` | `5.97e24` | `6,104.8` |
-  | `PLANET_6` | Star | `11.40` (`0.076`) | `7.68` | `13.17` | `1.94×` | `5.97e24` | `6,104.8` |
-  | `PLANET_7` | Star | `13.50` (`0.090`) | `9.89` | `16.97` | `1.38×` | `5.97e24` | `6,104.8` |
+  | `PLANET_6` | Star | `11.40` (`0.076`) | `7.68` | `13.18` | `1.94×` | `5.97e24` | `6,104.8` |
+  | `PLANET_7` | Star | `13.50` (`0.090`) | `9.89` | `16.98` | `1.38×` | `5.97e24` | `6,104.8` |
   | **`N31`** | Star | **`15.86` (`0.106`)** | `12.60` | **`21.62`** | **`1.00×`** | `5.97e24` | `6,300.0` |
   | `ASHIR` | N31 | `0.0300` *(36,752 km start)* | `0.5985` | `0.5985` | `1.00×` | `7.90e22` | `1,803.1` |
   | `TELIOS` | N31 | `0.0744` *(78,044 km start)* | `2.3356` | `2.3356` | `1.00×` | `5.98e23` | `2,703.1` |
-  | `ARGENTO` | Star | `21.90` (`0.146`) | `20.44` | `35.07` | `0.52×` | `8.30e23` | `3,303.1` |
-  | `PLANET_8` | Star | `31.35` (`0.210`) | `35.01` | `60.07` | `0.26×` | `5.97e24` | `6,104.8` |
-  | `PLANET_9` | Star | `36.60` (`0.245`) | `44.17` | `75.77` | `0.19×` | `5.97e24` | `6,104.8` |
+  | `ARGENTO` | Star | `21.90` (`0.146`) | `20.44` | `35.09` | `0.52×` | `8.30e23` | `3,303.1` |
+  | `PLANET_8` | Star | `31.35` (`0.210`) | `35.01` | `60.09` | `0.26×` | `5.97e24` | `6,104.8` |
+  | `PLANET_9` | Star | `36.60` (`0.245`) | `44.17` | `75.80` | `0.19×` | `5.97e24` | `6,104.8` |
 
   - **Spectrum & chromatic adaptation:** A `3,350 K` Planck blackbody has
     `440/550/680 nm = {0.433, 1.000, 1.542}` (`R/B = 3.56×`, CIE 1931 linear
@@ -233,8 +233,10 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     and grazing transmittance is `(0.2808, 0.2832, 0.2708)`.
   - **No airglow** (`AirglowScale = 0`); **pressure-scaled night scatter** (`NightScatterScale = 0.025`); **no clouds** (`HasClouds = false`); **`TeliosGlobeSpecular = 0`** (removes unclamped back-side Phong glare from `SolidPlanetGamma_III`).
 - **Key multi-world runtime findings:**
+  - On N31 the same filtered direct light and sky probe feed both terrain cameras at twilight from 0.52.19. The Far pass skips the corresponding surface attenuation and retains scattering through the air between the observer and the terrain. N31 keeps its original sky fill strength. This approximates nearby terrain using the observer’s lighting and can miss variations in shadow between distant slopes.
   - Telios uses linear sky irradiance. The normal daytime probe scale stays at zero. In 0.52.14, local twilight uses the same filtered Unity light and sky probe across the 1,500 m camera boundary. Previously Far could receive direct light through the broad eclipse ramp while Mid saw a fully hidden disk. The Far atmosphere pass now skips duplicate surface lighting in proportion to the shared contribution, retaining view extinction and in-scattering.
-  - At full terrain opacity, the shared contribution is strongest below 5 km and fades to zero by 15 km. It fades between solar elevation sines 0.04 and 0.14 on the day side only. This is a local approximation. Widely separated peaks can have different physical horizons.
+  - From 0.52.20 both worlds share the local light throughout daylight. Two adjacent patches at the 1.5 km camera boundary see nearly the same incident sunlight and diffuse sky. Fading the shared light as the sun rose applied a second, wavelength-dependent attenuation to distant terrain. Both cameras still account for the air along the viewing path. At full terrain opacity the shared weight stays at one below 5 km and fades to zero by 15 km. Only the extra Telios sky fill fades between solar elevation sines 0.04 and 0.14. Widely separated peaks can have different physical horizons.
+  - The atmosphere tables use a smooth reference sphere. A ray just below its tangent can still pass above a valley. Where the Far depth buffer contains no surface, both worlds extend grazing sky radiance and transmission into that gap. The approximation fades out over roughly 1.4° to 2.9° below the tangent near the surface and between 45 and 65 km altitude. Geometry depth, stellar disk occultation and foreground Mie limits still use the original ray.
   - At T13, −9.36° solar elevation and fixed 1× exposure, the same distant slopes changed from bright patches to dim relief. The cockpit comparison retained lit instruments and pad lights. See [test procedure](LIVE.md#telios-twilight-comparison).
   - Hiding `planetForge_sky` (`SgtSkyModel`, `Space Graphics Toolkit/Sky`) on local Bruneton worlds removes Telios's stock olive-green, camera-flipping sky dome completely.
   - Widening the transparent globe-shell snap in `Bloom.hlsl` from `smoothstep(0.25, 1.0, abs(above - offset))` to `smoothstep(1.0, 3.5, abs(above - offset))` covers `SolidPlanet_FullScale`'s displaced `11.42 km` Z-buffer edge on Telios (`globeOffsetKm = 10.97`), eliminating the floating dark-gap shell at `150 km` orbit.

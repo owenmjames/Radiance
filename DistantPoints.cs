@@ -69,6 +69,9 @@ namespace Radiance
 
         private void PreparePoints(Camera cam)
         {
+#if SCREENSHOT_BUILD
+            if (_stockPhoto) return;
+#endif
             if(cam!=_far || !_armed || !_enabled.Value || !_stablePoints || _pointsFailed ||
                cam.orthographic || !cam.targetTexture || cam.targetTexture!=_world)return;
             try {

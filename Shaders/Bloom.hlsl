@@ -439,17 +439,17 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 // multiply those terms away all the way to orbit. Retain
                 // view-path attenuation.
                 float night=1-smoothstep(-.14,0,dot(hit,sun.xyz)/R);
-                // Local Telios twilight can arrive pre-lit like Mid. Keep
+                // Local terrain can arrive pre-lit like Mid. Keep
                 // path extinction and scattering, skip duplicate solar filtering.
                 surface*=lerp(factor,1,lerp(night,1,saturate(ambient.z)));
             }
         }
-        // On Telios the terrain can sit below the LUT reference sphere.
+        // On both worlds terrain can sit below the LUT reference sphere.
         // Far pixels with clear depth between the hills and that sphere
         // need sky radiance even when the observer is at the 3 m floor.
         // Extend the grazing sky sample only into this narrow gap. Keep
         // the original ground hit for disk occultation and Mie limiting.
-        [branch] if (ground && !hasDepth && mode>=1 && !mid && abs(R-2703.1)<0.1 && altitude<65) {
+        [branch] if (ground && !hasDepth && mode>=1 && !mid && altitude<65) {
             float tangent=-sqrt(max(0,(r-R)*(r+R)));
             float gap=(tangent-p)/r;
             float fill=(1-smoothstep(.025,.05,gap))*(1-smoothstep(45,65,altitude));

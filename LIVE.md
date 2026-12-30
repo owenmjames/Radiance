@@ -35,7 +35,9 @@ Each capture prints an absolute PNG path. A matching text file records the frame
 
 The camera moves only during rendering. It follows the radial direction of the active camera. Flight physics, saves, game time, planetary selection, terrain streaming and the choice of orbital globe versus local terrain remain under game control. Near the surface from the menu the orbital texture will look blurry. For real terrain and interplanetary tests use the corresponding flight location. From Telios the client can inspect a visible N31 disk.
 
-## Telios twilight comparison
+## N31 and Telios twilight comparison
+
+On N31 use base 158 (3.07° N, 160.92° W) when Noren is near the horizon. Look across the valley and repeat the comparison below with `body=N31`. Repeat at 5–8° solar elevation on both worlds. Below 5 km with fully opaque terrain expect `weight=1` throughout daylight. The `twilight` switch controls shared terrain lighting at all sun angles. Near datum, look for a dark strip between distant hills and sky and verify that station silhouettes still block the haze. For the equivalent D3D11 test use `RADIANCE_N31_TWILIGHT=1` with N31.bin and N31Sky.bin.
 
 Load Telios in a desktop flight and park at T13 (SP-9183). The recorded view is near latitude −2.8723°, longitude −151.692°, 1.4 km above datum, heading 95°, pitch −29°. Check the current solar elevation because it changes over time. A proxy globe cannot reproduce this test.
 
@@ -187,3 +189,18 @@ of the moons. It draws over the current view without moving the ship or
 replacing the active terrain. It tests the point footprints, not the
 transition from detailed meshes. Only use ranges where all three radii
 are below 3.25 pixels. One Gm is one million km.
+
+## Screenshot comparison build
+
+Build with `dotnet build -c Release -p:ScreenshotBuild=true -p:SkipConfigSync=true -o bin/screenshots`. Use this build on desktop for matched README images. Normal builds omit these shortcuts.
+
+| Keys | Action |
+| --- | --- |
+| Left Alt + V | Switch between Radiance (initial view) and stock rendering |
+| Left Alt + P | Pause or resume simulation time for framing |
+| Left Alt + U | Hide or restore screen canvases and the external HUD, retaining the ship |
+| Left Ctrl + F10 | Restore Radiance and release the screenshot and survey controls |
+
+In flight, let exposure settle, pause and hide the HUD. Take the Radiance shot, switch graphics, wait for the sky to update, then take the stock shot without moving the camera. Use the same screenshot tool for both. Restore the HUD before using menus. The toggle logs the current view in BepInEx without adding a label to the image.
+
+The stock view returns rendering to the game while retaining simulation changes such as Telios air density and orbital periods. Other installed mods remain active. For a comparison against an unmodified installation use a separate launch with mods disabled.

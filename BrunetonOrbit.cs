@@ -38,7 +38,7 @@ namespace Radiance
             public CommandBuffer AirCommands, EarlyCommands;
             public Camera EarlyCamera;
             public int NextTicket;
-            public float SharedTwilight;
+            public float SharedLighting;
             public byte[] Transmit, SkyLight;
             public Renderer GroundSky, SpaceSky, Shell, Owner, OverrideOwner;
             public MeshFilter AirMesh;
@@ -344,7 +344,7 @@ namespace Radiance
                 SetRays(_far, units, s.TerrainDepth ? 1 : 0, s.AirData, s.GlobeOffsetKm / shellKm, !distant && s.UnifiedFrame);
                 s.MeterDaylight = 0;
                 s.CloudMu = 1f;
-                s.SharedTwilight = 0f;
+                s.SharedLighting = 0f;
                 if (!distant && (s.InsideAir || s.UnifiedFrame))
                 {
                     float mu = Vector3.Dot(rel.normalized, star.normalized);
@@ -352,12 +352,11 @@ namespace Radiance
                     if (s.UnifiedFrame && s.InsideAir)
                     {
                         s.CloudMu = mu;
-                        // Keep both local cameras filtered below the horizon. The
-                        // stock eclipse ramp can still illuminate slopes at -10 degrees.
-                        if (_teliosTwilight && profile == AtmosphereProfile.Telios)
-                            s.SharedTwilight = (1f - globeOpacity)
-                                * Mathf.SmoothStep(1, 0, Mathf.InverseLerp(5, 15, height * units))
-                                * Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.04f, .14f, mu));
+                        // Changing the terrain camera must not change the illuminant.
+                        // Keep the local approximation through daylight too.
+                        if (_shareTwilight)
+                            s.SharedLighting = (1f - globeOpacity)
+                                * Mathf.SmoothStep(1, 0, Mathf.InverseLerp(5, 15, height * units));
                         s.MeterDaylight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .15f, mu)) *
                             Mathf.SmoothStep(1, 0, Mathf.InverseLerp(12, 45, height * units));
                     }
@@ -381,7 +380,7 @@ namespace Radiance
 
                 // In an atmosphere packet ambient.z is the amount already lit
                 // by Unity. Regolith uses a separate packet for tile ambient.
-                s.AirData[38] = s.SharedTwilight;
+                s.AirData[38] = s.SharedLighting;
                 s.Queued = true;
                 _queuedAir.Add(s);
                 if (!distant)
@@ -393,7 +392,7 @@ namespace Radiance
                     _airRadius = s.AirRadius;
                     _orbitState = s.OrbitState;
                     _cloudMu = s.CloudMu;
-                    _twilightWeight = s.SharedTwilight;
+                    _twilightWeight = s.SharedLighting;
                     _lastTwilightSun = s.SunFilter.r;
                     _meterDaylight = s.MeterDaylight;
                     Array.Copy(s.AirData, _airData, FrameFloats);
@@ -537,7 +536,7 @@ namespace Radiance
         private void HideLegacySky(Camera c)
         {
             if (!_skyQueued) return;
-            if (c == _mid && _localAir != null && _localAir.UnifiedFrame && (!_probeChanged || _localAir.SharedTwilight > 0f))
+            if (c == _mid && _localAir != null && _localAir.UnifiedFrame && (!_probeChanged || _localAir.SharedLighting > 0f))
             {
                 try { ApplyLocalAirLight(_localAir); } catch (Exception e) { AirError(_localAir, e); }
                 return;
@@ -592,7 +591,7 @@ namespace Radiance
                         BeforeAlpha(s, _mid);
                         SetRays(_far, units, 1, s.AirData, s.GlobeOffsetKm / s.Profile.ShellKm, true);
                         if (!s.UnifiedFrame) ApplyLocalAirLight(s);
-                        else if (s.SharedTwilight > 0f) ApplyLocalAirLight(s, s.SharedTwilight);
+                        else if (s.SharedLighting > 0f) ApplyLocalAirLight(s, s.SharedLighting);
                     }
                     if (s.GroundSky && !s.GroundSky.forceRenderingOff)
                     {
@@ -653,7 +652,10 @@ namespace Radiance
                     probe = ReflectedLight();
                     probe *= _renderScale;
                 }
-                float skyScale = s.Profile.SkyFillScale + s.SharedTwilight;
+                // Keep Telios's extra sky fill confined to twilight even though
+                // both cameras now share the direct light throughout the day.
+                float twilight = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.04f, .14f, s.CloudMu));
+                float skyScale = Mathf.Max(s.Profile.SkyFillScale, s.SharedLighting * twilight);
                 if ((!s.UnifiedFrame || _liveSkyFill) && skyScale > 0f)
                 {
                     Color fill = s.UnifiedFrame ? s.Indirect * (_skyStrength * skyScale) : s.Indirect;

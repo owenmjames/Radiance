@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.52.18")]
+    [BepInPlugin(Guid, "Radiance", "0.52.21")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -621,6 +621,9 @@ namespace Radiance
             Logger.LogInfo($"Radiance {Info.Metadata.Version} loading. {_brighterKey.Value}/{_darkerKey.Value} " +
                            $"adjust exposure, {_toggleOverlayKey.Value} toggles the overlay, " +
                            $"{_dumpKey.Value} dumps the model.");
+#if SCREENSHOT_BUILD
+            Logger.LogInfo("Screenshot build. Left Alt+V switches stock graphics and Radiance.");
+#endif
             StartCoroutine(BringUp());
             StartCoroutine(ApplyTeliosFixRoutine());
             StartCoroutine(ApplyAshirFixRoutine());
@@ -775,11 +778,17 @@ namespace Radiance
 
             try
             {
+#if SCREENSHOT_BUILD
+                _harmony.Patch(target,
+                    prefix: new HarmonyMethod(typeof(RadiancePlugin), nameof(PhotoGradePrefix)),
+                    postfix: new HarmonyMethod(typeof(RadiancePlugin), nameof(PhotoGradePostfix)));
+#else
                 _harmony.Patch(target,
                     prefix: new HarmonyMethod(
                         AccessTools.Method(typeof(RadiancePlugin), nameof(GraderPrefix))),
                     postfix: new HarmonyMethod(
                         AccessTools.Method(typeof(RadiancePlugin), nameof(GraderPostfix))));
+#endif
                 _graderPatched = true;
                 Logger.LogInfo($"Exposure drives '{_graderType.Name}' gain each frame.");
             }
@@ -1352,6 +1361,9 @@ namespace Radiance
         private void LateUpdate()
         {
             if (!_enabled.Value) { RestoreExternalHud(); return; }
+#if SCREENSHOT_BUILD
+            if (ComparisonFrame()) return;
+#endif
             if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.B))
             {
                 if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
@@ -2419,6 +2431,9 @@ namespace Radiance
         private void OnGUI()
         {
             if (!_enabled.Value) return;
+#if SCREENSHOT_BUILD
+            if (_stockPhoto) return;
+#endif
             if (Event.current.type == EventType.Repaint && Time.realtimeSinceStartup < _hdrNoticeUntil)
                 DrawHdrNotice();
             if (!_clean && Event.current.type == EventType.Repaint && (_airView!=0 || Time.realtimeSinceStartup < _airNotice))

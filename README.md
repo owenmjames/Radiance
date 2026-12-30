@@ -1,101 +1,157 @@
 # Radiance for Flight of Nova
 
-Radiance changes how *Flight of Nova* looks from the landing pad to interplanetary space. Watch Noren set through the dust on Telios, catch the glow of N31 on the underside of your ship, or follow the lights of an outpost across the night side.
+Radiance is a lighting mod for *Flight of Nova*. It adds HDR rendering, automatic exposure and reflected light from nearby worlds. Bruneton atmospheric scattering shaders give N31 and Telios different skies, haze and sunsets.
 
-[![N31’s desert, high clouds and blue atmospheric limb from 250 km](docs/images/n31-orbit.jpg)](docs/images/n31-orbit.jpg)
-
-[What changes](#what-changes) · [Install](#install) · [Controls](#controls) · [Windows test notes](#windows-test-notes) · [Science](SCIENCE.md)
-
-**Desktop release candidate · 0.52.18-rc1**
-
-For the 64-bit Windows game with BepInEx 5 and Direct3D 11. Radiance runs on its own. The optional cockpit VR integration requires a separate mod.
-
-**Three defaults affect flight planning.** Planets travel around Noren at different speeds, Telios has thinner air, and MEREEK orbits at 150 km. The switches below let you keep the stock orbits and Telios flight model.
-
-## What changes
-
-### Orbits, flight and instruments
-
-| Change from the base game | What to expect | How to keep stock behaviour |
-| --- | --- | --- |
-| Planetary motion | Planets orbit a star modelled at 0.34 solar masses. Their orbital radii stay fixed, but periods, angular speeds and the corresponding system readouts change. A year on N31 lasts about 21.6 days. The orbits of Ashir and Telios around N31 are unchanged. | Set `OverridePlanetOrbits = false` under `[NorenStar]`. |
-| Telios atmosphere | Reference density is about 0.020 kg/m³ with an 8 km scale height. Expect less aerodynamic braking. Flight mode and situation switch to space at 65.6 km. Physics, instrument, vertical speed, wind marker, particle, hull effect and wind audio thresholds also change. | Set `EnableAtmosphereAndMereekFix = false` under `[Telios]`. |
-| MEREEK station | Moves from 75 km to a 150 km circular orbit around Telios. Orbital speed, marker and short name follow the new altitude. | The same Telios switch restores both changes. To change just the altitude, set `MereekTargetAltitudeMeters`. |
-
-The orbital adjustment changes the game's planetary motion and readouts. Some stock gravity calculations may still use the original stellar mass. Ashir’s atmosphere removal is visual.
-
-### Noren, sunlight and eclipses
-
-[![Noren over the ridges of Telios, with golden glare and lens reflections behind a hovering ship](docs/images/telios-noren.jpg)](docs/images/telios-noren.jpg)
-
-- **A red dwarf sun.** Noren’s 3,350 K spectrum gives sunlight a warm cast. The model assumes Earth-like incident energy at N31’s orbit and a stellar radius of about 219,000 km. Direct light follows distance with an inverse-square falloff and a close-range safety limit.
-- **A disk that changes size.** The stock sprites give way to a projected sphere. Its diameter is about 1.58° at N31. It grows on approach and shrinks farther out, including in interplanetary flight.
-- **Partial occlusion.** A wing, station truss, ridge, moon or planetary limb can cover part of the disk. The exposed portion drives the glare, diffraction rays and coloured lens reflections. Each effect has its own intensity control.
-- **Sunset colour.** A long path through N31 or Telios air dims and reddens the disk and flare. Direct light on the ship changes too, even when the camera faces away from Noren.
-- **Eclipse lighting.** Intervening bodies dim direct sunlight with a soft shadow edge. The scene uses an approximate eclipse model, so contact with the visible disk can differ slightly.
-
-### Three distinct skies and surfaces
-
-| World | From the surface to orbit |
-| --- | --- |
-| **N31** | A dusty horizon grades into blue sky and a thin blue limb. Distance haze preserves more desert colour and relief. Clouds darken and cool according to the local sun angle. The orbital globe loses its bright, ocean-like reflection and spurious orange glare on the dark side. |
-| **Telios** | A separate thin CO₂ and dust atmosphere gives the sky a different colour, visibility and sunset from N31. The distant globe has a dry, matte surface. |
-| **Ashir** | Removes the close sky and fog, the mid-range halo and the distant atmospheric shell, including beyond 7,100 km. The black sky and the moon’s own day and night cycle remain. The surface reflects less light and loses its glossy highlight. |
-
-Both atmospheric worlds use precomputed Bruneton scattering for direct sunlight, skylight and the haze between the camera and terrain. Each world has its own tables for four orders of scattering. Local and distant atmospheres can appear together. The renderer accounts for which body lies in front when a moon crosses a limb.
-
-### Reflected light and regolith
-
-| N31 and Telios rising over Ashir | Low sunlight across Ashir’s craters |
+| Stock | Radiance |
 | :---: | :---: |
-| [![Shuttle above Ashir with N31 and Telios rising together](docs/images/ashir.jpg)](docs/images/ashir.jpg) | [![Noren shining over the cratered surface of Ashir](docs/images/ashir-noren.jpg)](docs/images/ashir-noren.jpg) |
+| [![A dark shuttle over N31's red canyons under brown clouds](docs/comparisons/n31-stock.jpg)](docs/comparisons/n31-stock.jpg) | [![The same shuttle lit by blue sky above the hazy canyons](docs/comparisons/n31-radiance.jpg)](docs/comparisons/n31-radiance.jpg) |
 
-- **Atmospheric fill.** The sky lights surfaces in shadow. The contribution changes with altitude and solar elevation, fading through twilight. Near the ground, nearby terrain also colours the underside of a ship.
-- **Planetshine on spacecraft and stations.** Reflected light comes from the direction of the visible, sunlit parts of nearby worlds. Size, distance, phase, colour and reflectivity determine the contribution. N31’s warm local ground colour blends into its phase-dependent disk colour over the first 100 km.
-- **Light between worlds.** N31 lights the dark faces of Ashir and Telios. The moons can also light N31 and each other. This is a single bounce, with separate treatment for local terrain and distant globes.
-- **Opposition brightening.** Look down at the ground with Noren behind you. Dusty terrain brightens around the point opposite the star. The effect also brightens nearly full disks. Ashir has a stronger, narrower surge than Telios. Both have adjusted brightness from the centre of the disk to its edge. N31 keeps its own desert shading.
+[Comparisons](#in-flight) · [Changes from the base game](#changes-from-the-base-game) · [Installation](#installation) · [Controls](#controls) · [Releases](https://github.com/owenmjames/Radiance/releases)
 
-### Night flight and distant objects
+On Telios, Radiance changes the air density and moves MEREEK to 150 km by default. You can [keep the stock settings](#keeping-stock-settings) and use the new lighting.
 
-| Airglow from N31 orbit | Low flight beneath a crescent moon |
+## In flight
+
+Stock graphics are on the left. Radiance is on the right. Each pair uses the same flight settings. Select an image for full resolution.
+
+### Sunset at N158 on N31
+
+Sunlight catches the haze between the ridges while the underside of the ship stays in shadow.
+
+| Stock | Radiance |
 | :---: | :---: |
-| [![Amber, green and faint red airglow on the night limb of N31](docs/images/n31-airglow.jpg)](docs/images/n31-airglow.jpg) | [![Night flight over N31 beneath the Milky Way and a crescent moon](docs/images/n31-night-crescent.jpg)](docs/images/n31-night-crescent.jpg) |
+| [![The towers at N158 against a bright blue horizon](docs/comparisons/sunset-stock.jpg)](docs/comparisons/sunset-stock.jpg) | [![Orange sunset beyond the towers and a shuttle hovering above the base](docs/comparisons/sunset-radiance.jpg)](docs/comparisons/sunset-radiance.jpg) |
 
-- **N31 airglow.** Amber, green and faint red emission layers trace the night limb. A weaker glow fills the lower haze. The layers fade towards daylight.
-- **Dark terrain and stars.** N31 uses a consistent low level of night illumination from the surface to orbit. The stock starfield dims in bright conditions and fades through long atmospheric paths near the horizon. Radiance keeps the original star texture.
-- **80 outpost lights.** One faint amber point marks each mapped site on the night side, including sites seen on another world. There are 31 on N31, 25 on Ashir and 24 on Telios. Sun angle, distance, air and horizon visibility affect the lights. They fade between 15 and 3 km on approach, leaving the base’s existing lamps.
-- **Planets smaller than a pixel.** Argento, Kalden, PL6–9, N31, Ashir and Telios transition from globes to points of light. Brightness and colour reflect phase, apparent size, distance from Noren and estimated reflectance. Overlapping points can blend, and a nearer disk can hide a farther one.
+### Climbing into orbit
 
-### Exposure, colour and visibility
+Above N31, the bright strip along the horizon gives way to a gradual fade through blue into black.
 
-- **HDR rendering.** The scene is rendered internally in high dynamic range, with a soft highlight roll-off, adjustable bloom and a neutral black level. An ordinary SDR display works without enabling Windows HDR.
-- **Automatic exposure.** A centre-weighted brightness histogram gives less influence to small bright highlights on the hull. The meter follows the main view independently of cockpit instrument cameras. By default it adapts faster to light than to darkness and caps scene gain at 1×, including the sky.
-- **White balance.** The default daylight adaptation of `0.75` keeps some warmth from Noren. The correction weakens at night. Exposure compensation and white balance are separate settings.
-- **HUD clarity.** The external HUD and 3D orbit lines draw after bloom and white balance so their colours and edges survive the scene grade.
-- **High-speed visibility.** Removes the translucent radial air-rush effect around the ship. Exhaust, vapour trails, dust and individual wind particles remain.
+| Stock | Radiance |
+| :---: | :---: |
+| [![A shuttle banking above a narrow cyan band around N31](docs/comparisons/orbit-stock.jpg)](docs/comparisons/orbit-stock.jpg) | [![A blue gradient above N31's clouds and reflected light on the banking shuttle](docs/comparisons/orbit-radiance.jpg)](docs/comparisons/orbit-radiance.jpg) |
 
-### Optional cockpit VR support
-
-With a compatible [FlightOfNovaVR](https://github.com/owenmjames/FlightOfNovaVR) installation, Radiance renders the atmosphere, solar disk and flare, outposts, distant points and HDR grade for each eye. The eyes share the white balance and exposure decision. VR has its own saved exposure compensation.
-
-The external preview panel receives the desktop grade. Switching VTOL and cruise keeps the cockpit visible and preserves the audio cue. **F5** still opens the preview manually. Compatible versions can skip an unused desktop render. These options live under `[VR]`.
-
-### In motion
-
-https://github.com/user-attachments/assets/b3fdb4ec-9f24-45d6-804c-098580ae7a3a
+Noren sets behind N31 in this orbital pass.
 
 https://github.com/user-attachments/assets/9d4df0a6-0c66-4b5e-992b-397fc702e028
 
-*The screenshots are unedited in-game captures from desktop development builds. Select an image for full resolution.*
+### Approaching a station
 
-## Install
+The bright light of N31 drowns out the faint stars in the sky, leaving the planet suspended in the inky blackness of space. Light from Noren reflected off the planet surface lights up the station and the spacecraft facing away from the Sun.
 
-Use the **Windows x64** version of *Flight of Nova* with **Direct3D 11** and **BepInEx 5 x64**. The reference setup uses game build **150.0.75** and BepInEx **5.4.23.5**. The plugin targets .NET Framework 4.7.2. BepInEx is a separate prerequisite. You can test desktop Radiance without OpenXR, Survey or the development tools.
+| Stock | Radiance |
+| :---: | :---: |
+| [![A shuttle alongside a station above orange terrain](docs/comparisons/station-stock.jpg)](docs/comparisons/station-stock.jpg) | [![Sunlight on the station truss and shuttle above N31's pale horizon](docs/comparisons/station-radiance.jpg)](docs/comparisons/station-radiance.jpg) |
 
-1. Close the game. In Steam, open **Manage → Browse local files**. You should see `FlightOfNova.exe` and your existing `BepInEx` folder.
-2. If upgrading, move the old `Radiance.dll` and the entire `RadianceBloom` directory out of `BepInEx/plugins`. For a clean test, move `BepInEx/config/owen.floo.radiance.cfg` outside the game folder and keep it as a backup. Existing settings can override them.
-3. Remove standalone copies of `TeliosAtmoFix.dll`, `AshirAtmoRemoval.dll`, `DynamicSky.dll` and `BlackSky.dll` from the plugins folder. The first two fixes are built in. Radiance normally stands down if it detects Dynamic Sky.
-4. Extract the candidate ZIP. Copy its **BepInEx** folder into the game folder and merge it with the existing folder. Keep both DLLs and all six atmosphere tables from the same build.
+The station blocks the glare as its trusses pass in front of Noren.
+
+https://github.com/user-attachments/assets/b3fdb4ec-9f24-45d6-804c-098580ae7a3a
+
+### Low flight on Telios
+
+Dust in the thin atmosphere scatters sunlight around Noren. The ridges appear paler with distance.
+
+| Stock | Radiance |
+| :---: | :---: |
+| [![A shuttle silhouetted against the green sky of Telios](docs/comparisons/telios-stock.jpg)](docs/comparisons/telios-stock.jpg) | [![Noren above layered grey ridges with warm light along the horizon](docs/comparisons/telios-radiance.jpg)](docs/comparisons/telios-radiance.jpg) |
+
+### Looking back at N31 from Ashir
+
+On Ashir, the crater rim meets black sky even in daylight. N31 and Telios are both visible above the horizon. Ashir's phantom atmosphere is gone.
+
+| Stock | Radiance |
+| :---: | :---: |
+| [![A golden haze along Ashir's horizon below N31 and Telios](docs/comparisons/ashir-stock.jpg)](docs/comparisons/ashir-stock.jpg) | [![Grey craters against black sky with N31 and Telios above the shuttle](docs/comparisons/ashir-radiance.jpg)](docs/comparisons/ashir-radiance.jpg) |
+
+## Changes from the base game
+
+The defaults below apply to a fresh install. The stock values come from Steam build `25295661`.
+
+### Telios and MEREEK
+
+- At zero altitude, Telios has one tenth of the stock air density. Density falls off more slowly with altitude. Above about 3.7 km, the new atmosphere is **denser** than stock at the same altitude.
+- The game switches to space flight at 65.6 km above Telios, up from 14 km.
+- MEREEK moves from a 75 km circular orbit to 150 km. Radiance updates the station's position, orbital speed and motion around Telios. The map and target markers now read `MER-150` instead of `MER-75`.
+
+<details>
+<summary>Telios atmosphere, instruments and effects</summary>
+
+| Setting | Stock | Radiance |
+| --- | ---: | ---: |
+| Air density at zero altitude | 0.199 kg/m³ | 0.0199 kg/m³ |
+| Density scale height | 1.33 km | 7.99 km |
+| Density divisor | 6 | 60 |
+| Density exponent divisor | 10,000 m | 60,000 m |
+| Space flight mode | 14,000 m | 65,593 m |
+| Space status | 14,000 m | 65,593 m |
+| Zero Displace Mode physics threshold | 50,000 m | 140,464 m |
+| Atmospheric instrument range | 7,500 to 70,000 m | 26,593 to 70,000 m |
+| Windball velocity marker | 7,500 m | 26,593 m |
+| Vertical speed display | 70,000 m | 70,000 m |
+| Wind particles | 6,000 m | 17,593 m |
+| Airflow effect on the hull | 8,000 m | 29,593 m |
+| Wind sound | 8,000 m | 29,593 m |
+
+The upper instrument limit and vertical speed threshold stay at 70,000 m. Radiance sets both explicitly.
+
+</details>
+
+### Planetary motion
+
+Radiance sets Noren's mass to 34% of the Sun's for orbital calculations. All seven planets travel more slowly along their existing orbits. The system view shows the revised periods and speeds.
+
+Flight of Nova runs in real time, so interplanetary transfers are impractical in ordinary play. The orbits of Ashir and Telios around N31 stay the same.
+
+<details>
+<summary>Orbital periods in days</summary>
+
+| Planet | Stock | Radiance |
+| --- | ---: | ---: |
+| Kalden | 3.85 | 6.61 |
+| Planet 6 | 7.68 | 13.18 |
+| Planet 7 | 9.89 | 16.98 |
+| N31 | 12.60 | 21.62 |
+| Argento | 20.44 | 35.09 |
+| Planet 8 | 35.01 | 60.09 |
+| Planet 9 | 44.17 | 75.80 |
+
+</details>
+
+### Graphics
+
+- **Noren** appears as a disk that grows as you approach it. The star model sets the colour of sunlight using a temperature of 3,350 K. Doubling the distance cuts the intensity to a quarter, except near the star where Radiance caps the brightness.
+- **Glare and eclipses** respond to how much of Noren is visible. Mountains, ships and stations can block the glare, lens reflections and diffraction rays. Planets and moons cast eclipse shadows with soft edges.
+- **N31 and Telios** use the Bruneton shaders with separate scattering tables for sunlight, skylight and haze. N31's clouds change colour and brightness with the sun angle. The shaders account for Mie scattering by airborne particles, which creates the glow around the low sun.
+- **Ashir** has a black sky all the way to the surface. Radiance removes the ground fog and atmospheric halo without changing the physics.
+- **Planet surfaces** appear less glossy from orbit. Radiance removes the orange glow on the night sides of N31 and Ashir. When Noren is directly behind you, the full disks of Ashir and Telios appear brighter. This effect is stronger on Ashir.
+- **Planetshine** lights spacecraft, stations and terrain with sunlight reflected by nearby worlds. The colour and strength depend on the world, its distance and how much of its sunlit side you can see.
+- **Night lighting** adds airglow around N31 and amber lights at 80 outposts. Distant planets and moons appear as points of light when their disks become too small to see. Radiance adjusts the brightness of the existing starfield.
+- **HDR rendering** adds automatic exposure, white balance, tone mapping and bloom. Radiance replaces the stock colour grading and draws the external HUD and orbit lines after these effects. Windows HDR can stay off.
+- **Flight effects** no longer include the radial streaks around the ship at high speed. Dust, exhaust and vapour trails remain visible.
+- **Cockpit VR** uses a separate view for each eye with shared exposure and white balance. Radiance applies the desktop lighting settings to the external preview. Switching between VTOL and cruise keeps the cockpit in view. **F5** opens the preview manually. Compatible VR builds can skip an unused desktop view.
+
+### Keeping stock settings
+
+After the first launch, close the game and open `BepInEx/config/owen.floo.radiance.cfg`. Edit the existing entries for the changes you want to undo.
+
+| To keep | Section | Setting |
+| --- | --- | --- |
+| Stock Telios atmosphere and MEREEK orbit | `[Telios]` | `EnableAtmosphereAndMereekFix = false` |
+| Stock MEREEK altitude with the new atmosphere | `[Telios]` | Leave the fix enabled and set `MereekTargetAltitudeMeters = 75000` |
+| Stock planetary speeds | `[NorenStar]` | `OverridePlanetOrbits = false` |
+| Ashir's stock sky | `[Ashir]` | `RemoveAtmosphere = false` |
+| Air-rush streaks | `[Visuals]` | `RemoveAirRushStreaks = false` |
+
+## Installation
+
+Radiance requires the **64-bit Windows game**, **Direct3D 11** and **BepInEx 5 x64 for Mono**. Cockpit VR is optional.
+
+Use the packaged ZIP from [Radiance releases](https://github.com/owenmjames/Radiance/releases) or the one supplied by the author. GitHub's **Source code** archive lacks the built plugin.
+
+1. Close the game. In Steam, open **Manage** and select **Browse local files** for *Flight of Nova*.
+2. If you need BepInEx, extract [BepInEx_win_x64_5.4.23.5.zip](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5) beside `FlightOfNova.exe`. Run the game once, then exit.
+3. If you are upgrading, move the old `Radiance.dll` and `RadianceBloom` folder out of `BepInEx/plugins`. Back up your config.
+4. Move any copies of `TeliosAtmoFix.dll`, `AshirAtmoRemoval.dll`, `DynamicSky.dll` and `BlackSky.dll` out of the plugins folder. Radiance includes the Telios and Ashir fixes.
+5. Extract the Radiance ZIP. Merge its `BepInEx` folder with the one beside `FlightOfNova.exe`. Keep the DLLs and atmosphere files together.
 
 ```text
 FlightOfNova.exe
@@ -113,78 +169,29 @@ BepInEx/
       Bruneton-LICENSE.txt
 ```
 
-Launch once to generate the config. Look for `Loading [Radiance 0.52.18]` and `Loaded 80 outposts` in `BepInEx/LogOutput.log`. Press **F8** in flight to see the lighting overlay.
+Launch the game and press **F8** in flight. The lighting overlay confirms that Radiance loaded. If it stays hidden, check `BepInEx/LogOutput.log` for `Loading [Radiance`.
 
-**To uninstall**, close the game, remove `Radiance.dll` and the `RadianceBloom` folder, and optionally remove the config. To go back to an older version, restore its complete set of files and matching config.
+To uninstall, close the game and remove `Radiance.dll` and the `RadianceBloom` folder. You can keep the config for a later install.
 
 ## Controls
 
-| Default shortcut | Action |
+| Default key | Action |
 | --- | --- |
-| **F1 / F2** | Brighten / darken by a quarter stop. Hold for continuous adjustment. Compensation is saved. |
-| **F8** | Show or hide lighting and exposure diagnostics. |
+| **F1** or **F2** | Brighten or darken the view by a quarter stop. Hold the key for larger adjustments. Radiance saves your setting. |
+| **F8** | Show or hide the lighting overlay. |
 | **Left Shift + F10** | Hold or resume automatic exposure on desktop. |
-| **Left Ctrl + B** | Compare with the stock atmosphere and sun. This does not undo the orbital or flight changes. |
-| **Left Ctrl + F8** | Toggle desktop HDR for comparison. |
-| **Left Shift + F8** | Toggle bloom for comparison. |
+| **Left Ctrl + B** | Switch the atmosphere and sun to the stock view and back. Other Radiance effects stay active. |
+| **Left Ctrl + F8** | Toggle desktop HDR rendering. |
+| **Left Shift + F8** | Toggle bloom around bright lights. |
 
-Edit `BepInEx/config/owen.floo.radiance.cfg` with the game closed. To reset desktop compensation, set `EVBias = 0` under `[Exposure]`. VR uses `CockpitVREVBias`. A positive bias darkens the view.
+To reset exposure, close the game and set `EVBias = 0` under `[Exposure]` in the config. With [FlightOfNovaVR](https://github.com/owenmjames/FlightOfNovaVR), both eyes share one exposure. The headset has its own `CockpitVREVBias` setting.
 
-<details>
-<summary>Settings by feature</summary>
+## Known limits and support
 
-| Section | Useful settings |
-| --- | --- |
-| `General` | `Enabled` switches Radiance on or off at startup. |
-| `NorenStar` | Stellar model, orbital override, mass, spectrum, temperature and `ChromaticAdaptation`. Temperature changes leave the baked atmosphere tables at 3,350 K. |
-| `StarLight` | Direct intensity and falloff, eclipse softness, distant body lighting and night-side brightness. |
-| `Bruneton` | Atmosphere modes, scattering strength and globe highlights for N31 and Telios. |
-| `Telios` / `Ashir` | Telios flight and MEREEK changes, station altitude and Ashir’s `RemoveAtmosphere` switch. |
-| `Planetshine` / `Ambient` | Bounce strength, reflectivity, sampling, maximum contributing bodies, terrain response and sky fill. |
-| `SolarOptics` | `Enabled`, `Glare`, `Rays` and `Reflections`. |
-| `Outposts` | `Intensity` defaults to 1. Set it to 0 to hide the added lights. |
-| `Visuals` | Set `RemoveAirRushStreaks = false` to restore the wind effect. |
-| `Exposure` | HDR, tone mapping, metering, adaptation speeds, gain limits, sky contrast, compensation and shortcuts. |
-| `Bloom` | Strength, threshold, soft knee, resolution, blur and external HUD protection. |
-| `VR` | Stereo HDR, external panel grading, mirror scheduling and automatic thruster preview suppression. |
-| `Diagnostics` | Lighting overlay, probe sphere and diagnostic shortcuts. |
+Native Windows testing is in progress. Some automated checks for atmospheric colour, brightness and haze still fail. Reflected light can change abruptly as detailed terrain replaces a moon's distant globe.
 
-</details>
+If you spot a problem, save `BepInEx/LogOutput.log` before restarting. [Open an issue](https://github.com/owenmjames/Radiance/issues/new) with the log, your GPU, the world, altitude and camera view. Include a screenshot with **F8** visible.
 
-<details>
-<summary>Advanced comparisons and capture tools</summary>
+[How the lighting works](SCIENCE.md) · [Test results](docs/release-audit.md) · [Roadmap](ROADMAP.md) · [Developer tools](LIVE.md) · [VR timing](docs/vr-pacing.md)
 
-| Shortcut | Action |
-| --- | --- |
-| Left Shift + F3 / F4 | Select a lighting channel / cycle normal, muted and isolated modes. |
-| Left Shift + F11 | Toggle direct starlight to inspect reflected illumination. |
-| Left Ctrl + F11 | Write a lighting and exposure report to the log. |
-| Left Shift + F12 | **Changes the saved calibration.** Uses current scene luminance as the new exposure reference. |
-| Left Ctrl + Shift + B | Compare the unified and baseline atmosphere paths. |
-| Left Ctrl + G / H | Cycle atmosphere inspection views / alternate the two composites. Add Shift to return to normal. |
-| Left Ctrl + F10 | Release live camera overrides and exposure holds. |
-
-The desktop plugin also accepts local file commands in `BepInEx/RadianceLive`. The repository’s [live testing client](LIVE.md) can capture matched frames, inspect lighting passes, sample frame times, move or bookmark the camera, hide the HUD and reload test shaders. Flight commands can reposition the actual ship and change its trajectory.
-
-</details>
-
-## Windows test notes
-
-Compared with **0.52.12-rc1**, this build adds disk-averaged Mie scattering and a greyer Telios dust profile. It revises twilight lighting, fills gaps between the Telios sky and distant hills, and keeps ground bounce on the hull below the reference surface. Startup and location loads use faster exposure adjustment while the scene comes into view.
-
-- **Startup** — Watch the first visible menu frame and load a daylight base from a night flight. Report any white flash or prolonged change in brightness.
-- **Telios** — At T148 in Nellan (78° E, 2.5° S), check the horizon from the pad through 32 km. Watch the underside of the hull as you pass 270 m. Try T13 at dusk as well.
-- **First flight** — Check the exterior HUD and orbit lines, switch to the cockpit, then pan past the bright side of the hull. Watch for abrupt changes in ground brightness.
-- **N31** — Cross sunset near a station. Check the ship’s shadowed side, cloud colour and ground brightness before and after dark. Pass a wing across the sun to check the flare.
-- **Ashir and Telios** — Compare reflected light on approach with the orbital view. Check Ashir’s dark edge, the dusty Telios horizon and MEREEK’s altitude.
-- **If something looks wrong**, save the log before relaunching. Include the body, altitude, camera, GPU, config and a screenshot with F8 visible.
-
-Native Windows validation is pending. The full D3D11 test suite still flags atmosphere colour and brightness checks, and a short-distance haze comparison needs investigation. Close moon terrain can differ from the orbital globe under reflected light. Extended ship shadows and a replacement starfield remain on the roadmap.
-
-## Project notes
-
-- [Science and approximations](SCIENCE.md) · [Release audit and test results](docs/release-audit.md)
-- [Roadmap](ROADMAP.md) · [Atmosphere profiles and baking](Bruneton/README.md)
-- [Live testing](LIVE.md) · [Lighting map](LIGHTING-MAP.md) · [VR frame timing](docs/vr-pacing.md)
-
-The atmosphere tables use Eric Bruneton’s *Precomputed Atmospheric Scattering*. The distribution includes the [Bruneton licence](Bruneton/Bruneton-LICENSE.txt).
+Radiance uses Eric Bruneton's *Precomputed Atmospheric Scattering*. The package includes the [Bruneton licence](Bruneton/Bruneton-LICENSE.txt).

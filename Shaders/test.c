@@ -263,15 +263,20 @@ void mainCRTStartup(void) {
         }
         ExitProcess(0);
     }
-    if(telios) {
-        // Telios below datum (3 m floor), low flight and high ascent.
+    if(telios || GetEnvironmentVariableA("RADIANCE_N31_TWILIGHT",NULL,0)) {
+        float air[12]={2703.1f,2803.1f,100,550620,.7415f,.406517f,.156297f,0,.025f,.01380535f,0,0};
+        if(!telios) {
+            air[0]=6360; air[1]=6460; air[3]=1282000;
+            air[4]=.7397f; air[5]=.396235f; air[6]=.144028f;
+            air[7]=air[8]=1;
+        }
+        CHECK(OrbitSetAtmo(orbit,air));
+        // Both worlds can have terrain below the reference sphere.
         // Sample open sky and an empty pixel 1 degree below the tangent.
         // The station strip must still occlude the horizon haze.
         const float heights[]={.003f,4.f,16.914f,31.3f};
         for(int i=0;i<4;i++) {
-            float r=2703.1f, h=heights[i];
-            float profile[12]={r,r+100,100,550620,.7415f,.406517f,.156297f,0,0,.01380535f,0,0};
-            CHECK(OrbitSetAtmo(orbit,profile));
+            float r=air[0], h=heights[i];
             float ray[40]={0,0,r+h,-1, 0,0,1,1, 1,0,0,.75f, 0,0,0,0, 0,0,0,25};
             if(i==3) ray[19]+=.1142f; // Far can carry a globe offset before handoff.
             int green[2], blocked=0;
@@ -286,17 +291,15 @@ void mainCRTStartup(void) {
                 blocked=SAMPLE(310,256,1);
                 ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
             }
-            printf("Telios h=%f tangent=%x gap=%x station=%x\n",h,green[0],green[1],blocked);
+            printf("%s h=%f tangent=%x gap=%x station=%x\n",telios?"Telios":"N31",h,green[0],green[1],blocked);
             fflush(NULL);
             if(!green[0] || abs(green[0]-green[1])>128 || blocked>=green[1]) ExitProcess(114);
         }
         // The station strip at x=310 gives the same 1.5 km path in both passes.
         // Feed identical pre-lit RGB. Only the old Far path should attenuate twice.
-        float air[12]={2703.1f,2803.1f,100,550620,.7415f,.406517f,.156297f,0,.025f,.01380535f,0,0};
-        CHECK(OrbitSetAtmo(orbit,air));
-        float data[40]={0,0,2704.6f,-1, 1,0,0,1, 0,0,-1,.75f, 0,0,0,0, 0,0,0,1};
-        for(int j=-10;j<=2;j++) {
-            data[6]=j*.01745f;
+        float data[40]={0,0,air[0]+1.5f,-1, 1,0,0,1, 0,0,-1,.75f, 0,0,0,0, 0,0,0,1};
+        for(int j=-10;j<=11;j++) {
+            data[6]=j==11?.866025f:j*.01745f; // Include high daylight (60 degrees).
             data[4]=__builtin_sqrtf(1-data[6]*data[6]);
             int rgb[3][3];
             for(int i=0;i<3;i++) {
@@ -311,7 +314,7 @@ void mainCRTStartup(void) {
                 for(int c=0;c<3;c++) rgb[i][c]=SAMPLE(310,256,c);
                 ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
             }
-            printf("Telios mu=%f original Far=%x shared Far=%x Mid=%x\n",data[6],rgb[0][0],rgb[1][0],rgb[2][0]);
+            printf("%s mu=%f original Far=%x shared Far=%x Mid=%x\n",telios?"Telios":"N31",data[6],rgb[0][0],rgb[1][0],rgb[2][0]);
             fflush(NULL);
             for(int c=0;c<3;c++)
                 if(!rgb[2][c] || rgb[1][c]!=rgb[2][c] || (j==0 && rgb[0][c]==rgb[1][c])) ExitProcess(111);

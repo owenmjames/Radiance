@@ -152,6 +152,15 @@ namespace Radiance
             return ((x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f)) - e / f;
         }
 
+#if SCREENSHOT_BUILD
+        // Return each camera's LUT to its owner without destroying the cached curve.
+        public void ReturnPhotoLut(object grader)
+        {
+            if (_stock && _ours && ReferenceEquals(_lutField.GetValue(grader), _ours))
+                _lutField.SetValue(grader, _stock);
+        }
+#endif
+
         public void Restore(object grader)
         {
             if (_lutField != null && grader != null && _stock != null && ReferenceEquals(_lutField.GetValue(grader), _ours))
