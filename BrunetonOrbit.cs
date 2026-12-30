@@ -675,16 +675,32 @@ namespace Radiance
                     _filteredStar = _binding.StarLight;
                     _originalStar = _filteredStar.color;
                 }
-                if (_replacingSun && s.UnifiedFrame && _directWithoutLocalShadow.HasValue) {
-                    if (!_beforeDiskLight.HasValue) _beforeDiskLight=_filteredStar.intensity;
-                    _filteredStar.intensity=Mathf.Lerp(_beforeDiskLight.Value, _directWithoutLocalShadow.Value, blend);
-                }
                 Color star = _norenStar.ApplyStarTint(_originalStar);
-                _filteredStar.color = Color.Lerp(star, new Color(
-                    star.r * s.SunFilter.r,
-                    star.g * s.SunFilter.g,
-                    star.b * s.SunFilter.b,
-                    star.a), blend);
+                if (_replacingSun && s.UnifiedFrame && _directWithoutLocalShadow.HasValue)
+                {
+                    if (!_beforeDiskLight.HasValue) _beforeDiskLight = _filteredStar.intensity;
+                    // Blend effective RGB irradiance (intensity * color) linearly so
+                    // mixing Far (i0 * star) and local (i1 * star * filter) never
+                    // creates a phantom blend*(1-blend) sunlight flare on the night side.
+                    float i0 = _beforeDiskLight.Value;
+                    float i1 = _directWithoutLocalShadow.Value;
+                    Color farRgb = new Color(star.r * i0, star.g * i0, star.b * i0, star.a);
+                    Color locRgb = new Color(star.r * s.SunFilter.r * i1, star.g * s.SunFilter.g * i1, star.b * s.SunFilter.b * i1, star.a);
+                    Color mixed = Color.Lerp(farRgb, locRgb, blend);
+                    float peak = Mathf.Max(mixed.r, Mathf.Max(mixed.g, mixed.b));
+                    _filteredStar.intensity = peak;
+                    _filteredStar.color = peak > 1e-6f
+                        ? new Color(mixed.r / peak, mixed.g / peak, mixed.b / peak, star.a)
+                        : new Color(0f, 0f, 0f, star.a);
+                }
+                else
+                {
+                    _filteredStar.color = Color.Lerp(star, new Color(
+                        star.r * s.SunFilter.r,
+                        star.g * s.SunFilter.g,
+                        star.b * s.SunFilter.b,
+                        star.a), blend);
+                }
             }
         }
 
