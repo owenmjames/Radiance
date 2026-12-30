@@ -131,10 +131,14 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     factor `(1, 0.396235, 0.144028)`.
   - **Phase LUT (`Bruneton/N31Mie.bin`):** `256 × 4` float32 `(R, G, B, 0)`
     parameterized uniformly in `u = sin(θ/2)`, normalized to `1.0 sr⁻¹` per
-    channel, bound to `t8` (`atmoNight.z = 1`). Same modeling caveats as Telios:
-    multiple scattering in `N31.bin` uses scalar HG `g = 0.7397` while single
-    scattering uses the exact 3-channel Lorenz–Mie LUT; spherical grains retain
-    Babinet's forward diffraction peak and a slightly stronger `180°` glory.
+    channel, bound to `t8` (`atmoNight.z = 1`). Above `120°`, coherent spherical
+    rainbow/glory peaks are suppressed smoothly (`15°` Hermite blend) into a
+    gentle `1.35×` rough-grain backscatter rise (Pollack & Cuzzi 1980; Volten
+    et al. 2001), giving `P(0°) = 12.146 / 19.205 / 32.167`, `P(180°) = 0.0120 /
+    0.0094 / 0.0082`, and renormalized `g = 0.7555 / 0.7851 / 0.8100` (`R/G/B`).
+    *Approximations:* multiple scattering in `N31.bin` retains scalar HG
+    `g = 0.7397` while single scattering uses the exact `0°–120°` Lorenz–Mie
+    curve plus the irregular-dust backscatter tail.
 - **Reddening along the night limb:** On deep-night orbital views, Rayleigh +
   dust extinction removes blue and green far faster than red (`λ⁻⁴`), turning
   bright stars and the Milky Way directly behind the limb dark red. Keeping the
@@ -179,11 +183,14 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     0.0146]`).
   - *Approximations:* The 4-order multiple-scattering table in `Telios.bin`
     still uses Bruneton's scalar HG asymmetry (`g = 0.7723`); the exact
-    3-channel Lorenz–Mie phase LUT is applied in `Bloom.hlsl` to the
+    3-channel `0°–120°` Lorenz–Mie curve is applied in `Bloom.hlsl` to the
     single-scattering Mie term (which dominates the near-solar blue corona).
-    Spherical grains preserve Babinet's forward diffraction peak, while real
-    irregular Martian dust slightly flattens the sharp spherical `180°` glory
-    backscatter lobe.
+    Above `120°`, coherent spherical rainbow/glory interference peaks are
+    suppressed smoothly (`15°` Hermite blend) into a gentle `1.35×` rough-grain
+    backscatter rise (Pollack & Cuzzi 1980; Volten et al. 2001), replacing the
+    unphysical `9×` orange spherical glory at `170°` with `P(0°) = 11.754 /
+    19.761 / 36.854`, `P(180°) = 0.0097 / 0.0086 / 0.0064`, and renormalized
+    `g = 0.7782 / 0.8062 / 0.8536` (`R/G/B`).
   - **No airglow** (`AirglowScale = 0`); **pressure-scaled night scatter** (`NightScatterScale = 0.025`); **no clouds** (`HasClouds = false`); **`TeliosGlobeSpecular = 0`** (removes unclamped back-side Phong glare from `SolidPlanetGamma_III`).
 - **Key multi-world runtime findings:**
   - Telios uses linear sky irradiance. The normal daytime probe scale stays at zero. In 0.52.14, local twilight uses the same filtered Unity light and sky probe across the 1,500 m camera boundary. Previously Far could receive direct light through the broad eclipse ramp while Mid saw a fully hidden disk. The Far atmosphere pass now skips duplicate surface lighting in proportion to the shared contribution, retaining view extinction and in-scattering.
@@ -429,6 +436,9 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
   104, 8987–9007; Wolff et al. (2009), *J. Geophys. Res.* 114, E00D04.
 - Bohren & Huffman (1983), *Absorption and Scattering of Light by Small
   Particles* (Lorenz–Mie solver implemented in `tools/mie_phase.py`).
+- Pollack & Cuzzi (1980), *J. Atmos. Sci.* 37, 868–881; Volten et al. (2001),
+  *J. Geophys. Res.* 106, 17375–17401 (irregular mineral-dust backscatter
+  suppression above `120°`).
 - Earth nightglow layer stratification: Na D-lines (589 nm, ~90 km), OH
   Meinel bands (~85–87 km), OI green (557.7 nm, ~96 km), OI red (630 nm,
   ~200–300 km).

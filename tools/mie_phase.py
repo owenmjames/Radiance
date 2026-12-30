@@ -10,6 +10,11 @@ Ockert-Bell et al. 1997) with a modified-gamma size distribution:
 Outputs a 256 x 4 float32 binary table (R=680nm, G=550nm, B=440nm, A=0)
 parameterized uniformly in u = sin(theta / 2) = sqrt(0.5 * (1 - cos(theta)))
 so the narrow forward diffraction lobe gets high angular resolution.
+Above 120 deg, coherent spherical rainbow/glory interference peaks are
+replaced smoothly by a gentle rough-grain backscatter rise (1.35x relative
+to 120 deg), approximating randomly oriented irregular mineral dust
+(Pollack & Cuzzi 1980; Volten et al. 2001) while preserving the exact
+0-120 deg Bohren-Huffman Mie forward diffraction peak.
 Each channel is normalized so integral P(theta) dOmega = 1 (units: sr^-1),
 matching Bruneton's phase function convention in Shaders/Bloom.hlsl.
 """
@@ -135,6 +140,31 @@ def integrate_size_dist(lam_um, m, mus, r_eff=None, v_eff=None, dr=0.08, r_max=8
     return cext, csca, csca / cext, cg / csca, p_norm, integral
 
 
+def suppress_spherical_glory(p_norm, mus, theta_start=120.0, back_ratio=1.35, blend_deg=15.0):
+    """Replace coherent spherical rainbow/glory peaks (>120 deg) with a gentle
+    irregular-dust backscatter rise (Volten et al. 2001; Pollack & Cuzzi 1980)."""
+    thetas = [math.degrees(math.acos(max(-1.0, min(1.0, mu)))) for mu in mus]
+    i_ref = min(range(len(thetas)), key=lambda i: abs(thetas[i] - theta_start))
+    th0 = thetas[i_ref]
+    p_ref = p_norm[i_ref]
+    out = list(p_norm)
+    for i in range(i_ref + 1, len(thetas)):
+        t = (thetas[i] - th0) / (180.0 - th0)
+        target = p_ref * (1.0 + (back_ratio - 1.0) * (math.sin(0.5 * math.pi * t) ** 2))
+        w = min(1.0, (thetas[i] - th0) / blend_deg)
+        w = w * w * (3.0 - 2.0 * w)
+        out[i] = p_norm[i] * (1.0 - w) + target * w
+    # Exact solid-angle normalization and updated asymmetry parameter g.
+    du = 1.0 / (len(mus) - 1)
+    integral = g_new = 0.0
+    for i in range(len(mus) - 1):
+        u0, u1 = i * du, (i + 1) * du
+        ds = 8.0 * math.pi * du
+        integral += 0.5 * (out[i] * u0 + out[i + 1] * u1) * ds
+        g_new += 0.5 * (out[i] * mus[i] * u0 + out[i + 1] * mus[i + 1] * u1) * ds
+    return [v / integral for v in out], integral, g_new / integral
+
+
 def main():
     args = sys.argv[1:]
     profile_name = "telios"
@@ -157,11 +187,13 @@ def main():
         ce, cs, w0, g, p, norm = integrate_size_dist(
             lam, m, mus, r_eff=cfg["r_eff"], v_eff=cfg["v_eff"],
             dr=cfg["dr"], r_max=cfg["r_max"])
-        results[name] = (ce, cs, w0, g, p, norm)
-        print(f"{name} ({int(lam*1000)}nm): Cext={ce:.4e} omega0={w0:.4f} g={g:.4f} "
-              f"P(0)={p[0]:.3f} P(180)={p[-1]:.4f} integral={norm:.5f}")
         if abs(norm - 1.0) > 0.01:
-            raise ValueError(f"Channel {name} failed normalization: {norm}")
+            raise ValueError(f"Channel {name} failed spherical normalization: {norm}")
+        p_irr, irr_norm, g_irr = suppress_spherical_glory(p, mus)
+        results[name] = (ce, cs, w0, g_irr, p_irr, 1.0)
+        print(f"{name} ({int(lam*1000)}nm): Cext={ce:.4e} omega0={w0:.4f} "
+              f"g={g:.4f}->{g_irr:.4f} P(0)={p_irr[0]:.3f} P(180)={p_irr[-1]:.4f} "
+              f"sph_int={norm:.5f} irr_int={irr_norm:.5f}")
 
     angstrom = -math.log(results["B"][0] / results["R"][0]) / math.log(0.440 / 0.680)
     print(f"Angstrom (440-680 nm) = {angstrom:.4f}")
