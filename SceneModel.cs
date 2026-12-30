@@ -298,14 +298,13 @@ namespace Radiance
             Vector3 delta = c.Position - CameraPos;
             float d = delta.magnitude;
             r.Distance = d;
-            if (d <= c.Radius * 1.0001f) return r;      // inside it: no disc to integrate
+            float sinTheta = ReflectedCap.SinRadius(c.Radius, d, c.Index == s.GroundBodyIndex);
+            if (sinTheta <= 0f) return r;
 
             BodiesConsidered++;
 
             Vector3 toBody = delta / d;
             r.Direction = toBody;
-            float sinTheta = Mathf.Clamp01(c.Radius / d);
-            if (sinTheta <= 0f) return r;
             float cosTheta = Mathf.Sqrt(Mathf.Max(0f, 1f - sinTheta * sinTheta));
             r.AngRadDeg = Mathf.Asin(sinTheta) * Mathf.Rad2Deg;
 
@@ -365,6 +364,9 @@ namespace Radiance
                 float depth = Mathf.Sqrt(Mathf.Max(0f, 1f - impact * impact));
                 Vector3 normal = radial * (impact * cz - depth * sz)
                                - toBody * (impact * sz + depth * cz);
+                // At the surface all rays see the same local normal.
+                // Avoid cancellation at grazing incidence on the terminator.
+                if (sinTheta == 1f) normal = -toBody;
                 float cosInc = Vector3.Dot(normal, StarDir);
                 if (cosInc <= 0f) continue;                 // unlit side of the body
 

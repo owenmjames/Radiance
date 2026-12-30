@@ -6,7 +6,7 @@ Radiance changes how *Flight of Nova* looks from the landing pad to interplaneta
 
 [What changes](#what-changes) · [Install](#install) · [Controls](#controls) · [Windows test notes](#windows-test-notes) · [Science](SCIENCE.md)
 
-**Desktop release candidate · 0.52.12-rc1**
+**Desktop release candidate · 0.52.18-rc1**
 
 For the 64-bit Windows game with BepInEx 5 and Direct3D 11. Radiance runs on its own. The optional cockpit VR integration requires a separate mod.
 
@@ -113,7 +113,7 @@ BepInEx/
       Bruneton-LICENSE.txt
 ```
 
-Launch once to generate the config. Look for `Loading [Radiance 0.52.12]` and `Loaded 80 outposts` in `BepInEx/LogOutput.log`. Press **F8** in flight to see the lighting overlay.
+Launch once to generate the config. Look for `Loading [Radiance 0.52.18]` and `Loaded 80 outposts` in `BepInEx/LogOutput.log`. Press **F8** in flight to see the lighting overlay.
 
 **To uninstall**, close the game, remove `Radiance.dll` and the `RadianceBloom` folder, and optionally remove the config. To go back to an older version, restore its complete set of files and matching config.
 
@@ -170,8 +170,10 @@ The desktop plugin also accepts local file commands in `BepInEx/RadianceLive`. T
 
 ## Windows test notes
 
-Compared with **0.52.4-rc3**, this build updates both atmospheric tables and distant terrain shading to use the same apparent size of Noren at N31. It also revises twilight lighting on late camera draws, reduces repeated scene searches and HDR copies, and adds the optional cockpit VR integration.
+Compared with **0.52.12-rc1**, this build adds disk-averaged Mie scattering and a greyer Telios dust profile. It revises twilight lighting, fills gaps between the Telios sky and distant hills, and keeps ground bounce on the hull below the reference surface. Startup and location loads use faster exposure adjustment while the scene comes into view.
 
+- **Startup** — Watch the first visible menu frame and load a daylight base from a night flight. Report any white flash or prolonged change in brightness.
+- **Telios** — At T148 in Nellan (78° E, 2.5° S), check the horizon from the pad through 32 km. Watch the underside of the hull as you pass 270 m. Try T13 at dusk as well.
 - **First flight** — Check the exterior HUD and orbit lines, switch to the cockpit, then pan past the bright side of the hull. Watch for abrupt changes in ground brightness.
 - **N31** — Cross sunset near a station. Check the ship’s shadowed side, cloud colour and ground brightness before and after dark. Pass a wing across the sun to check the flare.
 - **Ashir and Telios** — Compare reflected light on approach with the orbital view. Check Ashir’s dark edge, the dusty Telios horizon and MEREEK’s altitude.

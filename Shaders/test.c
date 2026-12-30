@@ -264,6 +264,32 @@ void mainCRTStartup(void) {
         ExitProcess(0);
     }
     if(telios) {
+        // Telios below datum (3 m floor), low flight and high ascent.
+        // Sample open sky and an empty pixel 1 degree below the tangent.
+        // The station strip must still occlude the horizon haze.
+        const float heights[]={.003f,4.f,16.914f,31.3f};
+        for(int i=0;i<4;i++) {
+            float r=2703.1f, h=heights[i];
+            float profile[12]={r,r+100,100,550620,.7415f,.406517f,.156297f,0,0,.01380535f,0,0};
+            CHECK(OrbitSetAtmo(orbit,profile));
+            float ray[40]={0,0,r+h,-1, 0,0,1,1, 1,0,0,.75f, 0,0,0,0, 0,0,0,25};
+            if(i==3) ray[19]+=.1142f; // Far can carry a globe offset before handoff.
+            int green[2], blocked=0;
+            for(int j=0;j<2;j++) {
+                ray[10]=-__builtin_sqrtf(h*(2*r+h))/r+(j?-.017f:.0002f);
+                ID3D11DeviceContext_UpdateSubresource(dc,(ID3D11Resource*)tex,0,NULL,pixels,4096,0);
+                sky(0,OrbitQueue40(orbit,ray));
+                ID3D11DeviceContext_CopyResource(dc,(ID3D11Resource*)staging,(ID3D11Resource*)tex);
+                D3D11_MAPPED_SUBRESOURCE m;
+                CHECK(ID3D11DeviceContext_Map(dc,(ID3D11Resource*)staging,0,D3D11_MAP_READ,0,&m));
+                green[j]=SAMPLE(256,256,1);
+                blocked=SAMPLE(310,256,1);
+                ID3D11DeviceContext_Unmap(dc,(ID3D11Resource*)staging,0);
+            }
+            printf("Telios h=%f tangent=%x gap=%x station=%x\n",h,green[0],green[1],blocked);
+            fflush(NULL);
+            if(!green[0] || abs(green[0]-green[1])>128 || blocked>=green[1]) ExitProcess(114);
+        }
         // The station strip at x=310 gives the same 1.5 km path in both passes.
         // Feed identical pre-lit RGB. Only the old Far path should attenuate twice.
         float air[12]={2703.1f,2803.1f,100,550620,.7415f,.406517f,.156297f,0,.025f,.01380535f,0,0};

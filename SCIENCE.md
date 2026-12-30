@@ -360,6 +360,13 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
   - **Per-body Bond albedos:** N31 `0.30` (Earth-like), Ashir `0.12` (lunar
     regolith), Telios `0.25` (Martian dust/rock); other bodies fall back to
     `Planetshine.Albedo`.
+  - **Local ground bounce.** As observer distance approaches the reference
+    radius, the visible ground fills 2π steradians. At or below that radius
+    we use the local tangent plane with a single radial surface normal.
+    Its Lambertian radiance is `albedo × stellar irradiance × max(0, sun · up) / π`.
+    This keeps the existing diffuse probe continuous through low valleys
+    without adding a second ground light. The model averages over the local
+    terrain and cannot resolve individual slopes, landing pads or shadows.
   - **No self-occlusion:** Horizon culling (`GroundOcclusion`) applies only to
     bodies other than `GroundBodyIndex`. Previously, N31 culled 90% of its own
     planetshine at 760 km orbit (producing zero measurable change on the menu

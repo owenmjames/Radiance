@@ -4,9 +4,9 @@ Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon oc
 
 ## Current focus · desktop release preparation
 
-The candidate under review is [0.52.12](docs/release-audit.md) on `feat/vr-hdr-parity`. The public main branch is still at `b83b61a`. Keep the desktop package independent of OpenXR and Survey. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
+The candidate under review is [0.52.18-rc1](README.md#windows-test-notes). Keep the desktop package independent of OpenXR and Survey. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
 
-- [x] Build from a clean Git export with config sync disabled. Run the Python checks and round-trip the seven desktop files through a local ZIP.
+- [x] Build from a clean Git export with config sync disabled. Run the Python checks and round-trip the nine desktop files through a local ZIP.
 - [ ] Repeat the N31 twilight station approach in desktop and VR. Verify sky probe ownership, then isolate sky fill, reflected light and station lights.
 - [ ] Profile desktop frame times in stable orbit and during descent. Time the 10 s planet, 5 s atmosphere and 1 s air-rush searches separately. The periodic spikes were observed in VR and their cause is unconfirmed.
 - [ ] Resolve the [native regression failures](docs/release-audit.md#regression-status). Check the current LUT generator and lunar rim shader against the fixtures before changing expected values. The optics-only pass covers a subset.
@@ -83,6 +83,7 @@ Tester report for 0.52.12 RC1 — the menu planet appears washed out for several
 
 - [ ] Trace the first visible frames. Log renderer readiness, predicted luminance, the first valid scene histogram, adapted luminance and gain. Check whether a loading screen seeds the meter or the previous view carries over. `Exposure.Evaluate` already seeds its first target immediately, but `ResetMeter()` clears only the histogram filter.
 - [x] Implemented in 0.52.16. On startup and genuine scene loads, including destinations on the same body, discard stale readbacks and ignore loading screens. Seed adaptation from the new camera’s lighting estimate before the first visible draw. If the estimate is unavailable, use a conservative daylight gain for known sunlit views. Correct once from the first valid scene histogram, then resume normal adaptation. Preserve exposure compensation, the 1× ceiling and ordinary in-flight light changes.
+- [x] 0.52.17 retries the desktop camera stack during loading and follows new meter readings for 0.65 seconds after the first valid sample.
 - [ ] Record cold launch, daylight base and station loads, night-to-day reloads on the same body, and the reverse. Compare the first visible frame with the settled view at a fixed camera angle. Check for clipped terrain, a second brightness jump when metering starts, or an overly dark night arrival.
 
 The 0.52.15 N31 menu log showed atmospheric light at 200.2 on frame 8784
@@ -242,7 +243,7 @@ Keep Radiance decoupled from obfuscated game symbols so minor *Flight of Nova* p
 
 1. Record the game build, commit and mod version. Build a clean checkout with `dotnet build -c Release -p:SkipConfigSync=true` against that game's managed assemblies and StreamingAssets. Rebuild native code and shader bytecode when their inputs change.
 2. Run `python3 -m unittest discover -s tests`, the numerical checks and D3D11 regressions. Verify the camera stack, grader hooks, terrain bindings and both atmospheric profiles after game updates.
-3. Stage only `Radiance.dll` and the six [documented companion files](README.md#install) from `bin/Release/net472` under `BepInEx/plugins/`. Include the Bruneton license. Exclude PDBs, user settings, logs and other mods.
+3. Stage only `Radiance.dll` and the eight [documented companion files](README.md#install) from `bin/Release/net472` under `BepInEx/plugins/`. Include the Bruneton license. Exclude PDBs, user settings, logs and other mods.
 4. Extract the ZIP into a clean staging directory, verify paths and bytes against the build, and test that extracted copy in game. Use `live.py` for matched N31, Ashir and Telios checks. Restore normal exposure and camera controls.
 5. Verify an upgrade and removal. Record the tested version, archive checksum, incompatibilities and remaining issues in the release notes.
 

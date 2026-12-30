@@ -436,6 +436,22 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 surface*=lerp(factor,1,lerp(night,1,saturate(ambient.z)));
             }
         }
+        // On Telios the terrain can sit below the LUT reference sphere.
+        // Far pixels with clear depth between the hills and that sphere
+        // need sky radiance even when the observer is at the 3 m floor.
+        // Extend the grazing sky sample only into this narrow gap. Keep
+        // the original ground hit for disk occultation and Mie limiting.
+        [branch] if (ground && !hasDepth && mode>=1 && !mid && abs(R-2703.1)<0.1 && altitude<65) {
+            float tangent=-sqrt(max(0,(r-R)*(r+R)));
+            float gap=(tangent-p)/r;
+            float fill=(1-smoothstep(.025,.05,gap))*(1-smoothstep(45,65,altitude));
+            [branch] if (fill>0) {
+                float4 horizon=inscatter(r,tangent,ms,nu,false);
+                float3 haze=max(0,horizon.rgb*phase+aerosols(horizon)*miePhase);
+                scatter=lerp(scatter,haze*(3.14159265*sun.w/gain),fill);
+                tr=lerp(tr,toSpace(r,tangent).rgb,fill);
+            }
+        }
         // Suppress FP16 LUT subtraction residual on nearby Mid objects (ship/cockpit)
         // amplified by the sharp Mie forward peak and high exposure gain.
         if (unified && mid) {

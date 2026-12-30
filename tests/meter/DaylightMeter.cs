@@ -19,6 +19,13 @@ class DaylightMeter
             !scene.Seed(false,true,1) || !scene.Accept(.3f) || !scene.Seed(true,true,.01f) ||
             scene.Seed(true,true,.01f) || scene.Update(false,0,1))
             throw new Exception("first measurement must seed once");
+        if (!scene.Settling) throw new Exception("first sample ended settling early");
+        var arrivalFilter = new StopFilter();
+        arrivalFilter.Step(1,.01f,.04f,0,true);
+        if (arrivalFilter.Step(10,.01f,.04f,0,true)<=1)
+            throw new Exception("late bright globe ignored");
+        for(int i=0;i<70;i++) scene.Seed(true,true,.01f);
+        if(scene.Settling || scene.Pending) throw new Exception("arrival leaked into flight");
         if (!scene.Update(true,2,1) || !scene.Update(false,2,3) ||
             !scene.Seed(false,false,.01f) || scene.Pending || !scene.Update(false,4,5))
             throw new Exception("same-body load, disabled meter or skipped load frame");

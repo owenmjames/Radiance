@@ -52,7 +52,7 @@ namespace Radiance
     // at 0 and the star adapter off, the scene is bit-identical to stock,
     // because the probe is seeded from the stock probe. Everything is a
     // departure from a known-good baseline rather than a reconstruction.
-    [BepInPlugin(Guid, "Radiance", "0.52.16")]
+    [BepInPlugin(Guid, "Radiance", "0.52.18")]
     public partial class RadiancePlugin : BaseUnityPlugin
     {
         public const string Guid = "owen.floo.radiance";
@@ -1346,6 +1346,7 @@ namespace Radiance
             _starBoost = 1f;
             _meterFrames = _meterEvery;
             _logSeed = !loading;
+            _nextScan = 0; // Retry the camera stack immediately on this transition.
         }
 
         private void LateUpdate()
@@ -1465,11 +1466,24 @@ namespace Radiance
             {
                 var config = ExposureConfig();
                 bool measure = _graderPatched && config.PreferMeasured && !_meterUnsupported;
+                bool wasSettling = _arrival.Settling;
                 bool seed = _arrival.Seed(config.PreferMeasured && config.MeasuredLuminance >= 0, measure, Time.unscaledDeltaTime);
                 float floor = seed && measure
                     ? SceneArrival.DaylightFloor(config.StarIrradiance, _model.SunUp, _model.EclipseFactor)
                     : 0f;
-                _exposure.Evaluate(_model, cam, RenderSettings.ambientProbe, config, Time.deltaTime, seed, floor);
+                // Follow late lighting changes during scene assembly without
+                // snapping to each GPU sample or altering in-flight time constants.
+                config.Settling = _arrival.Settling;
+                if (config.Settling)
+                {
+                    config.MeterSmoothing = Mathf.Min(config.MeterSmoothing, .04f);
+                    config.TauLight = Mathf.Min(config.TauLight, .04f);
+                    config.TauDark = Mathf.Min(config.TauDark, .10f);
+                }
+                _exposure.Evaluate(_model, cam, RenderSettings.ambientProbe, config,
+                    config.Settling ? Time.unscaledDeltaTime : Time.deltaTime, seed, floor);
+                if (wasSettling && !config.Settling)
+                    Logger.LogInfo($"Arrival settled frame={Time.frameCount} body={body} target={_exposure.SceneLuminance:G5} gain={_exposure.Gain:G5} clipped={_measuredClipped:P2}");
                 if (seed && !_arrival.Loading && (_logSeed || _exposure.UsingMeasured))
                 {
                     _logSeed = false;

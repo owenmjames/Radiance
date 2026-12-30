@@ -247,7 +247,10 @@ namespace Radiance
                 {
                     DetachDesktopResources();
                     if (Time.unscaledTime<_nextScan) return;
-                    _nextScan=Time.unscaledTime+1;
+                    // The Near grader can appear after its camera. A one-second
+                    // retry here exposed the stock stack during startup.
+                    _nextScan=Time.unscaledTime+(_arrival.Loading ? .05f :
+                        (_arrival.Pending || _arrival.Settling ? 0f : 1f));
                     _far=_mid=_near=null;
                     int count=Camera.allCamerasCount;
                     if (_cameraBuffer.Length<count) _cameraBuffer=new Camera[count+4];

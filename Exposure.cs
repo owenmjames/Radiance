@@ -12,7 +12,7 @@ namespace Radiance
         public float HistogramLight;
         public float MeterSmoothing, MeterDeadband;
         public float RenderScale;            // the exposure already applied to the frame
-        public bool PreferMeasured;
+        public bool PreferMeasured, Settling;
         public float TauLight, TauDark;
         public float MinGain, MaxGain;
         public float EVBias;
@@ -159,7 +159,7 @@ namespace Radiance
                 // Normalize by the exposure of this exact readback. Filter
                 // changes in stops before the eye adaptation model runs.
                 float metered = s.HistogramLight / Mathf.Max(1e-6f, s.RenderScale);
-                SceneLuminance = _filter.Step(metered,dt,s.MeterSmoothing,s.MeterDeadband);
+                SceneLuminance = _filter.Step(metered,dt,s.MeterSmoothing,s.MeterDeadband,s.Settling);
             }
             else
             {

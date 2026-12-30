@@ -95,6 +95,7 @@ namespace Radiance
         float started, finished, waiting;
         public bool Loading { get; private set; }
         public bool Pending { get; private set; }
+        public bool Settling { get; private set; }
 
         public bool Update(bool loading, float start, float finish)
         {
@@ -104,7 +105,7 @@ namespace Radiance
             Loading = loading;
             started = start;
             finished = finish;
-            if (changed) { Pending = true; waiting = 0; }
+            if (changed) { Pending = true; Settling = false; waiting = 0; }
             return changed;
         }
 
@@ -117,12 +118,19 @@ namespace Radiance
         // indefinitely for a readback if metering is disabled or unsupported.
         public bool Seed(bool measured, bool expectReadback, float dt)
         {
+            if (Settling)
+            {
+                waiting += Math.Min(.1f, Math.Max(0, dt));
+                if (!measured || waiting >= .65f) Settling = false;
+            }
             if (!Pending) return false;
             if (!Loading)
             {
                 // Bound prediction-only tracking if callbacks stop arriving.
                 waiting += Math.Min(.1f, Math.Max(0, dt));
                 if (measured || !expectReadback || waiting >= 1f) Pending = false;
+                // The first positive histogram can precede the illuminated globe.
+                if (measured && expectReadback) { Settling = true; waiting = 0; }
             }
             return true;
         }
@@ -140,7 +148,7 @@ namespace Radiance
         double accepted,filtered,pending;
         int direction;
         public void Reset() { seeded=false; pending=0; direction=0; }
-        public float Step(float light,float dt,float smoothing,float deadband)
+        public float Step(float light,float dt,float smoothing,float deadband,bool settling=false)
         {
             double raw=Math.Log(Math.Max(1e-6,light),2);
             if(!seeded) { seeded=true; accepted=filtered=raw; }
@@ -154,7 +162,7 @@ namespace Radiance
                 if(sign!=direction) { pending=0; direction=sign; }
                 pending+=step;
                 // Bright surfaces need a faster response than dark intervals.
-                if(pending>=(sign>0?.065:.16))
+                if(settling || pending>=(sign>0?.065:.16))
                 {
                     accepted=raw;
                     pending=0;
