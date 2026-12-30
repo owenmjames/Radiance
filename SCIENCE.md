@@ -150,7 +150,7 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
   → scale height `H = 60,000 / |ln(0.00055)| = 7,994 m ≈ 8.0 km`; `flightMode_Space_AltitudeThreshold = 65,593 m`;
   `MEREEK` station moved from `75 km` to `150 km`, `MER-75 → MER-150`, `v = 3,740.1 m/s`).
   Standalone `TeliosAtmoFix.dll` is replaced by `[Telios] EnableAtmosphereAndMereekFix = true`.
-- **Precomputed LUT (`Bruneton/Telios.bin` + `TeliosSky.bin`):**
+- **Precomputed LUT (`Bruneton/Telios.bin` + `TeliosSky.bin` + `TeliosMie.bin`):**
   - Model radius `R = 2,703.1 km`, top `T = 2,803.1 km` (`100 km` shell covering `65.6 km` space threshold).
   - CO₂ Rayleigh scattering: `H_ray = 8.0 km`, `β_R = 0.0252 × β_R(Earth)` (`(1/60)` density × `1.51` CO₂ cross-section/mass ratio). Zero O₂/O₃ ozone.
   - Mineral dust haze: `H_dust = 6.0 km`, vertical `τ₅₅₀ = 0.045`, exact
@@ -421,6 +421,14 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
   2007) — see [ROADMAP.md](ROADMAP.md).
 - Saharan mineral dust vertical profiles —
   https://acp.copernicus.org/articles/24/12161/2024/acp-24-12161-2024.html
+- Saharan mineral dust optical properties — Dubovik et al. (2002), *J. Atmos.
+  Sci.* 59, 590–608; Di Biagio et al. (2019), *Atmos. Chem. Phys.* 19,
+  15503–15531.
+- Martian mineral dust optical properties — Ockert-Bell et al. (1997), *J.
+  Geophys. Res.* 102, 9039–9050; Tomasko et al. (1999), *J. Geophys. Res.*
+  104, 8987–9007; Wolff et al. (2009), *J. Geophys. Res.* 114, E00D04.
+- Bohren & Huffman (1983), *Absorption and Scattering of Light by Small
+  Particles* (Lorenz–Mie solver implemented in `tools/mie_phase.py`).
 - Earth nightglow layer stratification: Na D-lines (589 nm, ~90 km), OH
   Meinel bands (~85–87 km), OI green (557.7 nm, ~96 km), OI red (630 nm,
   ~200–300 km).
