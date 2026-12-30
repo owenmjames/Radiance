@@ -307,7 +307,7 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         if(depth>0) {
             hasDepth=true;
             float limit=firstRay.w/(max(depth-across.w,1e-10)*invLength)-start;
-            if(limit<=(unified ? 0 : .035)) return base;
+            if(limit<=(unified ? (mid ? 0.05 : 0.0) : .035)) return base;
             // Carry terrain depth through the outer boundary. Ease back
             // to the calibrated sphere only for distant terrain in orbit.
             float orbitFade=smoothstep(shellKm+2,shellKm+45,radius-R)*smoothstep(5,40,limit);
@@ -427,6 +427,13 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 // path extinction and scattering, skip duplicate solar filtering.
                 surface*=lerp(factor,1,lerp(night,1,saturate(ambient.z)));
             }
+        }
+        // Suppress FP16 LUT subtraction residual on nearby Mid objects (ship/cockpit)
+        // amplified by the sharp Mie forward peak and high exposure gain.
+        if (unified && mid) {
+            float nearFade=smoothstep(0.05,0.15,distance);
+            scatter*=nearFade;
+            tr=lerp(float3(1,1,1),tr,nearFade);
         }
         // Mineral dust extinction and multiple scattering are baked directly
         // into N31.bin (tr.rgb, s, and N31Sky.bin); do not apply a second

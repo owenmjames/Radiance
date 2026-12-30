@@ -138,7 +138,11 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     0.0094 / 0.0082`, and renormalized `g = 0.7555 / 0.7851 / 0.8100` (`R/G/B`).
     *Approximations:* multiple scattering in `N31.bin` retains scalar HG
     `g = 0.7397` while single scattering uses the exact `0°–120°` Lorenz–Mie
-    curve plus the irregular-dust backscatter tail.
+    curve plus the irregular-dust backscatter tail. In unified `Mid`, paths
+    under `50 m` exit early and fade smoothly to `150 m` (`smoothstep(0.05,
+    0.15, distance)`) so `FP16` `inscatter(r) − tr · inscatter(endR)` residuals
+    across `100–300 m` LUT slices are not amplified by the forward Mie peak and
+    high exposure gain onto foreground hulls or cockpits.
 - **Reddening along the night limb:** On deep-night orbital views, Rayleigh +
   dust extinction removes blue and green far faster than red (`λ⁻⁴`), turning
   bright stars and the Milky Way directly behind the limb dark red. Keeping the
