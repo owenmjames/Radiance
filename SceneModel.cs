@@ -45,6 +45,7 @@ namespace Radiance
         public int Samples;
         public int MaxBodies;
         public float PenumbraFraction;
+        public float SolarHalfAngle; // radians; > 0 uses exact spherical horizon + disk occlusion
         public bool UseColourTables;
         public bool FlipProbeDirections;
     }
@@ -416,6 +417,14 @@ namespace Radiance
         {
             Vector3 rel = CameraPos - c.Position;
             float along = Vector3.Dot(rel, StarDir);
+            if (s.SolarHalfAngle > 0f)
+            {
+                float r = rel.magnitude;
+                float horiz = r > c.Radius ? -Mathf.Acos(Mathf.Clamp01(c.Radius / r)) : 0f;
+                float el = Mathf.Asin(Mathf.Clamp(along / Mathf.Max(r, 1f), -1f, 1f));
+                return Mathf.SmoothStep(0f, 1f,
+                    Mathf.InverseLerp(horiz - s.SolarHalfAngle, horiz + s.SolarHalfAngle, el));
+            }
             if (along >= 0f) return 1f;                     // star-facing side
 
             float perp = (rel - StarDir * along).magnitude;
