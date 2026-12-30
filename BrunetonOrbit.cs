@@ -352,13 +352,16 @@ namespace Radiance
                 {
                     float mu = Vector3.Dot(rel.normalized, star.normalized);
                     s.SunFilter = SunFilter(s, height * units, mu);
-                    if (s.UnifiedFrame && s.InsideAir)
+                    if (s.UnifiedFrame)
                     {
+                        s.CloudMu = mu;
                         float farAlt = Mathf.Lerp(height * units, 0f,
                             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3f, 5f, height * units)));
                         s.GroundFilter = SunFilter(s, farAlt, mu);
                         s.UseGroundLight = globeOpacity < 1f && _replacingSun && _directWithoutLocalShadow.HasValue;
-                        s.CloudMu = mu;
+                    }
+                    if (s.UnifiedFrame && s.InsideAir)
+                    {
                         // Changing the terrain camera must not change the illuminant.
                         // Keep the local approximation through daylight too.
                         if (_shareTwilight)
@@ -587,13 +590,16 @@ namespace Radiance
                         _savedFog = RenderSettings.fog;
                         if (_savedFog) RenderSettings.fog = false;
                     }
+                    // Keep local cloud sheets (zl) matched to the camera's solar elevation
+                    // across the 100 km shell boundary as well, so night clouds don't snap
+                    // back to bright daytime white around 100-115 km.
+                    if (!s.ProxyAir && s.UnifiedFrame && s.Profile.HasClouds)
+                    {
+                        if (_clouds == null) _clouds = new CloudLighting(Logger);
+                        _clouds.Apply(_binding, s.CloudMu);
+                    }
                     if (s.InsideAir)
                     {
-                        if (s.UnifiedFrame && s.Profile.HasClouds)
-                        {
-                            if (_clouds == null) _clouds = new CloudLighting(Logger);
-                            _clouds.Apply(_binding, s.CloudMu);
-                        }
                         float units = s.Profile.BottomKm / s.AirRadius;
                         SetRays(_mid, units, 2, s.AirData, 0f, true);
                         BeforeAlpha(s, _mid);
@@ -604,6 +610,10 @@ namespace Radiance
                             if (s.SharedLighting > 0f) ApplyLocalAirLight(s, s.SharedLighting);
                             if (s.UseGroundLight) ApplyFarGroundLight(s);
                         }
+                    }
+                    else if (!s.ProxyAir && s.UnifiedFrame && s.UseGroundLight)
+                    {
+                        ApplyFarGroundLight(s);
                     }
                     if (s.GroundSky && !s.GroundSky.forceRenderingOff)
                     {
