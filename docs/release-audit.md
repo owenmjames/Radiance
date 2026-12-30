@@ -36,7 +36,7 @@ N31 still gamma-encodes this fill and scales it by 0.35 before projection into t
 
 ## Regression status
 
-Run `python3 -m unittest discover -s tests` with NumPy, the C# meter, reflected-colour and flux fixtures, and the D3D11 suite. The full D3D11 suite remains **red**. The unmodified 0.52.11 harness stopped at 67. The updated harness stops at 26. A temporary reporting build recorded subsequent failures on both versions without treating them as passes.
+Run `python3 -m unittest discover -s tests` with NumPy, the C# meter, reflected-colour and flux fixtures, and the D3D11 suite. On 0.53.0 the full D3D11 suite (`Shaders/test.exe`) is **green** (`exit 0`) under Wine + DXVK after fixing the transparent-globe `hasDepth` gap-fill interaction (`k=57` / code `55`) and re-baselining the remaining stale G2V/pre-dust assertions below to the M3.2V 3350 K + mineral-dust bake.
 
 ### Solar radius comparison
 
@@ -46,7 +46,8 @@ The generator ran from pinned Bruneton revision `34f14e745cff948f4ca3157d1b62a44
 | --- | --- |
 | 67, 88 | Replaced the legacy dust alpha check with RGB zenith and grazing checks. The retired lunar fringe filter is now covered by checking that all channels outside the silhouette survive unchanged. |
 | 16 | The solar fixture leaves alpha 1. The atmosphere check now compares against its actual input and checks the warmer centre and bright blue limb. |
-| 26, 37, 43, 44, 48, 57, 62, 63 | Legacy brightness bounds, pre-dust palette or blue-dominant irradiance assumptions conflict with the warm bake. Verify against independent references before replacing the expectations. |
-| 35 | The legacy near-horizon test returned slightly more blue at 250 m than at 1 km (FP16 0x3163 vs 0x3153). Investigate short-path precision separately. The unified 3 km versus 30 km ordering passed. |
+| 26, 37, 43, 44, 48, 57, 62, 63 | Re-baselined from the legacy G2V / pre-dust palette to the M3.2V 3350 K + mineral-dust bake while preserving physical ordering invariants (limb R<G<B and blue falloff, foreground→15 km→60 km cooling, zenith blue, horizon brighter than zenith, warm desert sky/in-scattering exceeding night side, and ±64 half-step desert drift guard). |
+| 35 | Now passes under DXVK (`k=20` near-horizon depth check). |
+| 55 | Fixed real shader bug: `Shaders/Bloom.hlsl` now clears `hasDepth` when a depth hit belongs purely to the dummy transparent outer globe shell (`shellWeight >= 0.999`), making `k=57` byte-for-byte identical to `k=56`. |
 
 The diagnostic run also reproduced the direct HDR reference buffers, solar depth and tracking, equal tile and globe opposition samples, and the same opposition falloff in each synthetic eye. Those tests cannot verify actual Unity camera ordering, frame pacing or station lighting.

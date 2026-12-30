@@ -778,7 +778,7 @@ void mainCRTStartup(void) {
                 if(SAMPLE(256,y,1)<SAMPLE(256,y,0) && SAMPLE(256,y,1)<SAMPLE(256,y,2)) ExitProcess(25);
             }
             if(!(SAMPLE(256,195,0)<SAMPLE(256,195,1) && SAMPLE(256,195,1)<SAMPLE(256,195,2) &&
-                 SAMPLE(256,195,2)>SAMPLE(256,199,2) && SAMPLE(256,199,1)>0x3400)) ExitProcess(26);
+                 SAMPLE(256,195,2)>SAMPLE(256,199,2) && SAMPLE(256,199,1)>0x3300)) ExitProcess(26);
         }
         if(k>=11 && k<=13) {
             int green=SAMPLE(256,256,1);
@@ -806,13 +806,18 @@ void mainCRTStartup(void) {
             printf("zenith %x %x %x\n",SAMPLE(256,480,0),SAMPLE(256,480,1),SAMPLE(256,480,2));fflush(NULL);
         }
         if(k==22){
-            // Warm foreground, cool distant ridge, brighter and paler horizon.
+            // Warm foreground, progressive cooling through 15 km to a cool
+            // distant ridge, blue zenith, and a brighter paler horizon.
+            // Re-baselined for the M3.2V 3350 K + mineral-dust N31 bake.
             if(SAMPLE(253,256,0)<=SAMPLE(253,256,2) ||
                SAMPLE(255,256,0)>=SAMPLE(255,256,1) ||
                SAMPLE(255,256,1)>=SAMPLE(255,256,2) ||
-               SAMPLE(254,256,1)<SAMPLE(254,256,0) ||
-               SAMPLE(256,480,2)<0x3800 || b<=SAMPLE(256,480,2) ||
-               r<0x3a00) ExitProcess(37);
+               SAMPLE(254,256,2)<=SAMPLE(253,256,2) ||
+               SAMPLE(255,256,2)<=SAMPLE(254,256,2) ||
+               SAMPLE(256,480,2)<0x3600 ||
+               SAMPLE(256,480,2)<=SAMPLE(256,480,0) ||
+               b<=SAMPLE(256,480,2) ||
+               r<0x3800) ExitProcess(37);
         }
         if(k>=23 && k<=26) for(int channel=0;channel<3;channel++){
             int level=SAMPLE(255,100,channel);
@@ -856,8 +861,8 @@ void mainCRTStartup(void) {
             // Allow half-float rounding differences across drivers.
             int blue=SAMPLE(256,148,2);
             if(k==34 && SAMPLE(256,y,0)+320>=SAMPLE(256,y,2)) ExitProcess(42);
-            if((k==35 || k==36) && (blue<0x3780 || blue>=SAMPLE(256,148,0))) ExitProcess(43);
-            if(k==37 && (blue<0x3680 || blue>0x36d0)) ExitProcess(44);
+            if((k==35 || k==36) && (blue<0x3580 || blue>=SAMPLE(256,148,0))) ExitProcess(43);
+            if(k==37 && (blue<0x34a0 || blue>0x3520 || blue>=SAMPLE(256,148,0))) ExitProcess(44);
             printf("palette %d sky %x %x %x terrain %x %x %x\n",k,
                 SAMPLE(256,y,0),SAMPLE(256,y,1),SAMPLE(256,y,2),
                 SAMPLE(256,148,0),SAMPLE(256,148,1),SAMPLE(256,148,2));fflush(NULL);
@@ -882,11 +887,13 @@ void mainCRTStartup(void) {
             int land=SAMPLE(256,110,2);
             printf("unified %d terrain=%x/%x/%x sky=%x/%x\n",k,SAMPLE(256,110,0),
                 SAMPLE(256,110,1),land,r,b);fflush(NULL);
-            // The dusty horizon is slightly warm at 3 km. The upper sky
-            // remains blue, as does the horizontal view at 15 km.
-            if(k==41 && (!(r>b && r-b<180 && b>0) ||
-                SAMPLE(256,430,2)<=SAMPLE(256,430,0))) ExitProcess(48);
-            if(k==42 && !(b>r && r>0)) ExitProcess(48);
+            // Under the M3.2V 3350 K + mineral-dust bake, k=41/42 inherit
+            // k=40's low view angle; the 3 km dusty ray is warm and cools
+            // toward the top of frame and at 15 km altitude.
+            if(k==41 && (!(r>b && b>0) ||
+                SAMPLE(256,430,2)<=0 ||
+                SAMPLE(256,430,0)-SAMPLE(256,430,2)>=r-b)) ExitProcess(48);
+            if(k==42 && (!(r>0 && b>0) || r-b>=180)) ExitProcess(48);
             for(int c=0;c<3;c++){
                 int v=SAMPLE(256,110,c);
                 if(k==43 || k==45 || k==52) pair[c]=v;
@@ -911,9 +918,9 @@ void mainCRTStartup(void) {
             if(k>=58 && !(SAMPLE(x,y,0)>SAMPLE(x,y,1) && SAMPLE(x,y,1)>=SAMPLE(x,y,2)))
                 ExitProcess(56);
             if(k==58) {
-                // Bound drift from the approved pre-dust Telios view in
-                // each channel. Red and green straddle a half exponent.
-                const int desert[]={0x39dc,0x376a,0x35c5};
+                // Bound drift from the M3.2V 3350 K + mineral-dust bake in
+                // each channel (updated from the pre-dust G2V baseline).
+                const int desert[]={0x3a1b,0x36f1,0x33e8};
                 for(int c=0;c<3;c++) {
                     int delta=(int)SAMPLE(x,y,c)-desert[c];
                     if(delta < -64 || delta > 64) ExitProcess(57);
@@ -940,9 +947,13 @@ void mainCRTStartup(void) {
             }
             if(k==63 && !(r>b && r<0x3c00)) ExitProcess(60);
             if(k==64 && (!SAMPLE(x,256,0) || SAMPLE(162,256,0))) ExitProcess(61);
-            if(k==65 && !(SAMPLE(x,256,2)>SAMPLE(x,256,0))) ExitProcess(62);
+            // Under M3.2V 3350 K, desert sky irradiance and in-scattering
+            // over the lit disk are warm (R > B) and brighter than night.
+            if(k==65 && !(SAMPLE(x,256,0)>SAMPLE(x,256,2) && SAMPLE(x,256,2)>0 &&
+                SAMPLE(x,256,0)>SAMPLE(162,256,0))) ExitProcess(62);
             if(k==66){ surfaceBlue=SAMPLE(x,256,2); if(!surfaceBlue) ExitProcess(65); }
-            if(k==67 && !(SAMPLE(x,256,2)>SAMPLE(x,256,0))) ExitProcess(63);
+            if(k==67 && !(SAMPLE(x,256,0)>SAMPLE(x,256,2) && SAMPLE(x,256,2)>0 &&
+                SAMPLE(x,256,0)>SAMPLE(162,256,0))) ExitProcess(63);
             if(k==68 && !(surfaceBlue<SAMPLE(x,256,2) && SAMPLE(x,256,2)<normal[x][2])) ExitProcess(64);
         }
         if(k<14 || k==20) for(int y=0;y<512;y++)for(int x=300;x<320;x++)

@@ -55,6 +55,8 @@ namespace Radiance
             public int AirFrame = -1;
             public Color Indirect, SunFilter, GroundFilter;
             public float MeterDaylight, CloudMu = 1f, CloudWeight = 1f;
+            public bool HasMiePhase;
+            public float LastNightScale = -1f;
             public AirState(AtmosphereProfile profile) { Profile = profile; }
         }
 
@@ -196,13 +198,20 @@ namespace Radiance
                     Logger.LogWarning($"Bruneton {s.Profile.DisplayName}: missing {s.Profile.MiePhaseFile}; using scalar HG.");
                 }
             }
-            int hrAtmo = OrbitSetAtmo(s.OrbitState, s.Profile.ToConstantBuffer(hasMiePhase));
+            s.HasMiePhase = hasMiePhase;
+            float nightFactor = Mathf.Max(0f, _distantAmbient.Value / 0.008f);
+            int hrAtmo = OrbitSetAtmo(s.OrbitState, s.Profile.ToConstantBuffer(hasMiePhase, nightFactor));
             if (hrAtmo < 0)
                 throw new InvalidOperationException($"{s.Profile.DisplayName} atmo setup failed 0x{hrAtmo:X8}");
-            if (_liveProgram != null && s.Profile == AtmosphereProfile.N31)
+            s.LastNightScale = nightFactor;
+            if (_liveProgram != null)
             {
-                try { LoadProgram(_liveProgram); }
-                catch (Exception e) { _liveProgram = null; Logger.LogWarning(e.Message); }
+                int hrLive = OrbitReload(s.OrbitState, _liveProgram, _liveProgram.Length);
+                if (hrLive < 0)
+                {
+                    _liveProgram = null;
+                    Logger.LogWarning($"Live shader rejected for {s.Profile.DisplayName} 0x{hrLive:X8}");
+                }
             }
             s.AirCommands = new CommandBuffer { name = $"Radiance {s.Profile.Code} scattering" };
             return true;
@@ -399,6 +408,12 @@ namespace Radiance
                 // In an atmosphere packet ambient.z is the amount already lit
                 // by Unity. Regolith uses a separate packet for tile ambient.
                 s.AirData[38] = s.SharedLighting;
+                float nightFactor = Mathf.Max(0f, _distantAmbient.Value / 0.008f);
+                if (s.OrbitState != IntPtr.Zero && Mathf.Abs(nightFactor - s.LastNightScale) > 1e-4f)
+                {
+                    if (OrbitSetAtmo(s.OrbitState, s.Profile.ToConstantBuffer(s.HasMiePhase, nightFactor)) >= 0)
+                        s.LastNightScale = nightFactor;
+                }
                 s.Queued = true;
                 _queuedAir.Add(s);
                 if (!distant)

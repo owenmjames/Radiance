@@ -69,7 +69,9 @@ namespace Radiance
                 if(!_binding.Planet) return false;
                 center=_binding.Planet.transform.position;
                 var full=_planetLighting.FullScaleSurface;
-                if(full && full.enabled && full.gameObject.activeInHierarchy && _binding.Altitude>165000) {
+                var localProfile=AtmosphereProfile.Find(_binding.ActiveBodyName);
+                float orbitFadeM=localProfile!=null ? localProfile.OrbitFadeKm*1000f : 165000f;
+                if(full && full.enabled && full.gameObject.activeInHierarchy && _binding.Altitude>orbitFadeM) {
                     var mesh=full.GetComponent<MeshFilter>();
                     if(mesh && mesh.sharedMesh) {
                         var bounds=mesh.sharedMesh.bounds;

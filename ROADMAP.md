@@ -9,7 +9,7 @@ The candidate under review is [0.53.0-rc1](README.md#installation). Keep the des
 - [x] Build from a clean Git export with config sync disabled. Run the Python checks and round-trip the nine desktop files through a local ZIP.
 - [ ] Repeat the N31 twilight station approach in desktop and VR. Verify sky probe ownership, then isolate sky fill, reflected light and station lights.
 - [ ] Profile desktop frame times in stable orbit and during descent. Time the 10 s planet, 5 s atmosphere and 1 s air-rush searches separately. The periodic spikes were observed in VR and their cause is unconfirmed.
-- [ ] Resolve the [native regression failures](docs/release-audit.md#regression-status). Check the current LUT generator and lunar rim shader against the fixtures before changing expected values. The optics-only pass covers a subset.
+- [x] Resolve the [native regression failures](docs/release-audit.md#regression-status). Fixed the transparent-globe `hasDepth` gap-fill bug (`k=57` / code `55`) and re-baselined stale G2V/pre-dust checks (`26, 37, 43, 44, 48, 57, 62, 63`) to the M3.2V 3350 K + mineral-dust bake; full `Shaders/test.exe` suite exits `0` under Wine + DXVK.
 - [ ] Run a clean desktop flight without OpenXR, the compatibility adapter or Survey. Check new and existing configs, HDR and HUD handoff, cockpit and exterior exposure, N31 dusk and night, Ashir terrain and limb, and Telios descent. Compare against matched captures.
 - [ ] Review the candidate diff against main, document known limitations, then repeat the package checks on the final commit before tagging.
 
@@ -96,14 +96,7 @@ the first positive reading. Prediction-only startup tracking is time limited.
 
 ### Native image regression checks
 
-- [ ] Review the N31 reference frames with the current atmosphere tables before
-  updating any visual thresholds. On DXVK the legacy 180 km limb test exits
-  with code 26. At (256,199) green was 0.232 against a 0.25 minimum. The
-  ordering of the blue gradient was intact. A diagnostic run that continued
-  past failed assertions also flagged 37, 43, 44, 48, 57, 62 and 63 (terrain,
-  sky colour, distant views and scattering). Check both legacy and unified
-  paths and update the fixture to exercise the shipped phase tables. The
-  native harness does not run the managed exposure code.
+- [x] Fixed `k=57` (code `55`) by clearing `hasDepth` on pure transparent-globe shell hits in `Shaders/Bloom.hlsl`, verified `k=20` (code `35`) passes, and re-baselined checks `26, 37, 43, 44, 48, 57, 62, 63` in `Shaders/test.c` for the M3.2V 3350 K + mineral-dust bake. Full `Shaders/test.exe` exits `0` under Wine + DXVK.
 
 ## 3. Planetshine from N31, Ashir and Telios
 

@@ -69,10 +69,19 @@ namespace Radiance
         }
         private void LoadProgram(byte[] data)
         {
-            if(_orbitState==IntPtr.Zero) throw new InvalidOperationException("N31 renderer inactive");
-            int hr=OrbitReload(_orbitState,data,data?.Length ?? 0);
-            if(hr<0) throw new InvalidDataException($"Shader rejected 0x{hr:X8}");
-            _liveProgram=data;
+            int count = 0;
+            for (int slot = 0; slot < _airStateSlots.Length; slot++)
+            {
+                foreach (var st in _airStateSlots[slot].Values)
+                {
+                    if (st.OrbitState == IntPtr.Zero) continue;
+                    int hr = OrbitReload(st.OrbitState, data, data?.Length ?? 0);
+                    if (hr < 0) throw new InvalidDataException($"Shader rejected on {st.Profile.DisplayName} 0x{hr:X8}");
+                    count++;
+                }
+            }
+            if (count == 0) throw new InvalidOperationException("No active atmosphere renderer");
+            _liveProgram = data;
         }
         private const float DefaultSkyStrength=.35f;
         private float? _liveGainCap;
@@ -87,7 +96,13 @@ namespace Radiance
             _testRangeGm=0; _stablePoints=true; _liveOutposts=null; _norenStar.ResetLive(); _liveSkyExp=null;
             EndSurvey(); _holdGain=_liveHold=false; _liveEV=0; _liveScatter=_liveGlint=_liveTosGlint=null; _surgeStrength=1; _regolith=true;
             _airView=0; _compareAir=_stockOverride=false;
-            if(_liveProgram!=null && _orbitState!=IntPtr.Zero) LoadProgram(null);
+            if(_liveProgram!=null) {
+                bool any=false;
+                for(int slot=0;slot<_airStateSlots.Length && !any;slot++)
+                    foreach(var st in _airStateSlots[slot].Values)
+                        if(st.OrbitState!=IntPtr.Zero) { any=true; break; }
+                if(any) LoadProgram(null);
+            }
             _liveProgram=null;
         }
         private static float Number(string s,float lo,float hi)

@@ -327,7 +327,11 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 float offset=(mode-1)*shellKm;
                 float above=length(entry+limit*dir)-R;
                 float shell=1-smoothstep(1.0,3.5,abs(above-offset));
-                limit=lerp(limit,segment,shell*smoothstep(0,1,offset));
+                float shellWeight=shell*smoothstep(0,1,offset);
+                limit=lerp(limit,segment,shellWeight);
+                // Clear hasDepth when the hit belongs purely to the dummy
+                // outer globe shell so the horizon gap-fill matches clear sky.
+                if (shellWeight>=.999) hasDepth=false;
             }
             clipped=limit<segment;
             distance=min(segment,limit);
@@ -438,7 +442,7 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 // and planetshine, just like Mid. Solar extinction must not
                 // multiply those terms away all the way to orbit. Retain
                 // view-path attenuation.
-                float night=1-smoothstep(-.14,0,dot(hit,sun.xyz)/R);
+                float night=1-smoothstep(-.105,-.02,dot(hit,sun.xyz)/R);
                 // Local terrain can arrive pre-lit like Mid. Keep
                 // path extinction and scattering, skip duplicate solar filtering.
                 surface*=lerp(factor,1,lerp(night,1,saturate(ambient.z)));

@@ -59,11 +59,11 @@ namespace Radiance
         }
 
         // 12-float cbuffer layout matching BodyAtmo : register(b2) in Shaders/Bloom.hlsl.
-        public float[] ToConstantBuffer(bool hasMiePhaseLut = false) => new float[]
+        public float[] ToConstantBuffer(bool hasMiePhaseLut = false, float nightScatterFactor = 1f) => new float[]
         {
             BottomKm, TopKm, ShellKm, H2,
             MieG, ExtrapG, ExtrapB, AirglowScale,
-            NightScatterScale, StellarDisk.BakedAngularRadius, hasMiePhaseLut ? 1f : 0f, 0f
+            NightScatterScale * nightScatterFactor, StellarDisk.BakedAngularRadius, hasMiePhaseLut ? 1f : 0f, 0f
         };
 
         // N31 Earth-analog N2/O2 desert world with Saharan-like mineral dust:
