@@ -239,9 +239,12 @@ void surfaceIllumination(float3 pointKm,float3 star,out float3 direct,out float3
 
 }
 
-// Stratified night-side airglow for an Earth-analog N2/O2 desert world
-// (amber Na 589 nm / weak OH, muted OI 557.7 nm green, faint outer OI 630 nm red).
-float airglowLayer(float r0,float p0,float dist,float h0,float sig,float secPeak) {
+// Stratified night-side airglow for N31 orbiting M3.2V Noren:
+//   - Narrow meteoric Na D (589 nm) amber ribbon tucked below green
+//   - Barth-mechanism OI 557.7 nm sage-green band
+//   - EUV-driven OI 630.0 nm crimson veil lifted slightly higher with dusk-to-dawn
+//     recombination decay (uses Unity left-handed cross(star, +Y) -> sunset).
+float airglowLayer(float r0,float p0,float dist,float h0,float sig,float secPeak,float taper) {
     float R=atmoGeom.x, shell=atmoGeom.z, R0=R+h0, W=2.506628*sig;
     float inv=1.702/sig;
     float b2=max(0,r0*r0-p0*p0);
@@ -252,19 +255,24 @@ float airglowLayer(float r0,float p0,float dist,float h0,float sig,float secPeak
     float ce=rcp(1+exp(-clamp((he-h0)*inv,-16,16)));
     float cm=rcp(1+exp(-clamp((hm-h0)*inv,-16,16)));
     float sec=rsqrt(max(0,1-b2/(R0*R0))+rcp(secPeak*secPeak));
-    return W*(abs(cs-cm)+abs(ce-cm))*sec*smoothstep(shell,shell-9.0,hm);
+    return W*(abs(cs-cm)+abs(ce-cm))*sec*smoothstep(shell,shell-taper,hm);
 }
 float3 nightAirglow(float3 entry,float3 dir,float r0,float p0,float dist,float3 star,float3 tr) {
     float R=atmoGeom.x, shell=atmoGeom.z;
     float tc=clamp(-p0,0,dist);
-    float mu=dot(normalize(entry+tc*dir),star);
+    float3 pt=normalize(entry+tc*dir);
+    float mu=dot(pt,star);
     float night=1-smoothstep(-0.16,0.04,mu);
-    float na=airglowLayer(r0,p0,dist,shell*0.74,4.2,48.0);
-    float og=airglowLayer(r0,p0,dist,shell*0.84,3.8,48.0);
-    float or_=airglowLayer(r0,p0,dist,shell*0.905,4.8,42.0);
-    float3 col=float3(0.95,0.56,0.22)*(na*0.42)
-              +float3(0.48,0.85,0.42)*(og*0.72)
-              +float3(0.88,0.24,0.18)*(or_*0.20);
+    // In Unity's left-handed frame with +Y north, cross(star, +Y) points to dusk.
+    float3 duskAxis=cross(star,float3(0,1,0));
+    float dusk=dot(pt,duskAxis)*rsqrt(max(dot(duskAxis,duskAxis),1e-6));
+    float redWeight=lerp(0.18,0.56,smoothstep(-0.6,0.8,dusk));
+    float na=airglowLayer(r0,p0,dist,shell*0.74,2.4,52.0,9.0);
+    float og=airglowLayer(r0,p0,dist,shell*0.84,3.9,48.0,9.0);
+    float or_=airglowLayer(r0,p0,dist,shell*0.925,4.6,42.0,5.5);
+    float3 col=float3(0.95,0.56,0.22)*(na*0.34)
+              +float3(0.48,0.85,0.42)*(og*0.68)
+              +float3(0.88,0.24,0.18)*(or_*redWeight);
     float3 filt=lerp(1,tr,saturate((R+shell*0.68-r0)*(2.5/shell)));
     return col*(5.5e-8*atmoOpt.w*night)*filt;
 }

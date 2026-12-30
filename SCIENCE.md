@@ -251,17 +251,21 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
   Because N31 has an O₂/N₂ atmosphere orbiting a warm star (`NOREN_STAR`,
   `_LocalStarColor ≈ (1.0, 0.83, 0.65)`), its visible nightglow is stratified
   by species altitude rather than a single uniform green band:
-  1. **Lower amber-gold band (~74 km, σ = 4.2 km):** Meteoric sodium D-lines
-     (`Na`, 589 nm) plus weakened hydroxyl (`OH`) Meinel bands. OH emission is
-     kept subdued relative to Earth because a dry desert world supplies less
-     mesospheric water vapor / atomic hydrogen for `H + O₃ → OH* + O₂`.
-  2. **Middle sage/yellow-green band (~84 km, σ = 3.8 km):** Atomic oxygen
-     `OI` 557.7 nm green line from three-body oxygen recombination. This is the
-     dominant visible emission in orbit, kept muted rather than neon.
-  3. **Upper faint rose/crimson veil (~90.5 km, σ = 4.8 km):** Compacted
-     representation of the higher-altitude `OI` 630.0 nm red line (which on
-     Earth peaks near 200–300 km in the F-region, brought inside N31's 100 km
-     model shell so it fades cleanly to zero before `T = 6460 km`).
+  1. **Lower amber-gold ribbon (~74 km, σ = 2.4 km):** Meteoric sodium D-lines
+     (`Na`, 589 nm) plus weakened hydroxyl (`OH`) Meinel bands. Fast
+     micrometeoroid infall at `0.106 AU` and subdued desert mesospheric water
+     vapor favor a narrower, crisper amber ribbon (`0.34`) tucked cleanly below
+     the green layer.
+  2. **Middle sage/yellow-green band (~84 km, σ = 3.9 km):** Atomic oxygen
+     `OI` 557.7 nm green line from three-body oxygen recombination (Barth
+     mechanism), sustained by M-dwarf FUV/Ly-α photolysis (`0.68`).
+  3. **Upper rose/crimson veil (~92.5 km, σ = 4.6 km):** Compacted
+     representation of the EUV-driven `OI` 630.0 nm F-region line (brought
+     inside N31's 100 km shell with a `5.5 km` upper taper so it reaches zero
+     at `T = 6460 km`). Because active M3.2V EUV/XUV drives a denser daytime
+     ionosphere that recombines over hours after sunset, its weight ramps
+     smoothly from dusk (`0.56`) past midnight to dawn (`0.18`) along
+     `cross(star, +Y)` (Unity's left-handed sunset direction).
 - **Implementation (`nightAirglow` in `Shaders/Bloom.hlsl`):**
   - Closed-form logistic-CDF shell integral with smooth tangent secant cap
     (matches a 32-tap radial reference to within ~1–4% at ground zenith, low
@@ -285,8 +289,9 @@ See the [0.52.12 release audit](docs/release-audit.md) for independent numerical
     N31's `DistantNightSideScale = 0.008`; wiring it directly to the active
     body's live ambient ratio is left for Milestones 6–7.
 - *Approximation:* peak heights are compressed into the 68–100 km optical shell,
-  and species relative weights (`0.42 / 0.72 / 0.20`, overall `5.5e-8`) are
-  visually calibrated at `gain = 1` (`StarIntensity = 200`).
+  species relative weights (`0.34 / 0.68 / 0.18–0.56`, overall `5.5e-8`) are
+  visually calibrated at `gain = 1` (`StarIntensity = 200`), and the dusk/dawn
+  asymmetry uses world `+Y` as N31's prograde north pole.
 
 ## 3. Regolith Opposition Surge (Ashir & Telios)
 
