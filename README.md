@@ -156,10 +156,20 @@ Radiance requires the **64-bit Windows game**, **Direct3D 11** and **BepInEx 5 x
 Use the packaged ZIP from [Radiance releases](https://github.com/owenmjames/Radiance/releases) or the one supplied by the author. GitHub's **Source code** archive lacks the built plugin.
 
 1. Close the game. In Steam, open **Manage** and select **Browse local files** for *Flight of Nova*.
-2. If you need BepInEx, extract [BepInEx_win_x64_5.4.23.5.zip](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5) beside `FlightOfNova.exe`. Run the game once, then exit.
+2. Download the latest `win_x64` release of BepInEx 5 from [github.com/bepinex/bepinex](https://github.com/bepinex/bepinex) (latest verified version: **`5.4.23.6`**) and extract all contents of the archive into your game directory next to `FlightOfNova.exe`.
 3. If you are upgrading, move the old `Radiance.dll` and `RadianceBloom` folder out of `BepInEx/plugins`. Back up your config.
 4. Move any copies of `TeliosAtmoFix.dll`, `AshirAtmoRemoval.dll`, `DynamicSky.dll` and `BlackSky.dll` out of the plugins folder. Radiance includes the Telios and Ashir fixes.
-5. Extract the Radiance ZIP. Merge its `BepInEx` folder with the one beside `FlightOfNova.exe`. Keep the DLLs and atmosphere files together.
+5. Extract the Radiance ZIP and move its `BepInEx` folder into your game directory as well, merging with the `BepInEx` folder you just extracted. Keep the DLLs and atmosphere files together.
+
+### Linux (Proton)
+
+Follow the steps above, then set your Steam launch option to:
+
+```text
+WINEDLLOVERRIDES="winhttp.dll=n,b" %command%
+```
+
+**Proton-GE latest** is verified to work; YMMV with other Proton versions.
 
 ```text
 FlightOfNova.exe
@@ -198,7 +208,7 @@ To reset exposure, close the game and set `EVBias = 0` under `[Exposure]` in the
 
 ## Known limits and support
 
-Native Windows testing is in progress. Reflected light can change abruptly as detailed terrain replaces a moon's distant globe.
+Reflected light can change abruptly as detailed terrain replaces a moon's distant globe.
 
 If you spot a problem, save `BepInEx/LogOutput.log` before restarting. [Open an issue](https://github.com/owenmjames/Radiance/issues/new) with the log, your GPU, the world, altitude and camera view. Include a screenshot with **F8** visible.
 
