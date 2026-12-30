@@ -1920,7 +1920,7 @@ namespace Radiance
                 Samples = _samples.Value,
                 MaxBodies = _maxBodies.Value,
                 PenumbraFraction = _penumbra.Value,
-                SolarHalfAngle = (_solarOptics != null && _solarOptics.Value && _norenStar.Active)
+                SolarHalfAngle = _norenStar.Active
                     ? (_solarRatio > 0f ? _solarRatio : StellarDisk.BakedAngularRadius) : 0f,
                 UseColourTables = _useColourTables.Value,
                 FlipProbeDirections = _flipDirections.Value

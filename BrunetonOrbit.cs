@@ -54,7 +54,7 @@ namespace Radiance
             public Vector3 ToGlobe;
             public int AirFrame = -1;
             public Color Indirect, SunFilter, GroundFilter;
-            public float MeterDaylight, CloudMu = 1f;
+            public float MeterDaylight, CloudMu = 1f, CloudWeight = 1f;
             public AirState(AtmosphereProfile profile) { Profile = profile; }
         }
 
@@ -355,6 +355,10 @@ namespace Radiance
                     if (s.UnifiedFrame)
                     {
                         s.CloudMu = mu;
+                        // Keep local cloud sheets dark across the 100-165 km ascent, then
+                        // hand back smoothly by 240 km so night-side orbit views don't dim
+                        // sunlit equatorial clouds across the terminator.
+                        s.CloudWeight = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(165000f, 240000f, _binding.Altitude));
                         float farAlt = Mathf.Lerp(height * units, 0f,
                             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3f, 5f, height * units)));
                         s.GroundFilter = SunFilter(s, farAlt, mu);
@@ -370,8 +374,12 @@ namespace Radiance
                         s.MeterDaylight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .15f, mu)) *
                             Mathf.SmoothStep(1, 0, Mathf.InverseLerp(12, 45, height * units));
                     }
+                    // Taper sky irradiance smoothly over the top 15 km of the shell so
+                    // exiting InsideAir at 100 km produces no ambient-probe step on the ship.
+                    float shellFade = Mathf.SmoothStep(1f, 0f,
+                        Mathf.InverseLerp(shellKm - 15f, shellKm, height * units));
                     s.Indirect = !s.InsideAir ? Color.black
-                        : LookupRGB(s.SkyLight, 64, 16, .5f + .5f * mu, height * units / shellKm);
+                        : LookupRGB(s.SkyLight, 64, 16, .5f + .5f * mu, height * units / shellKm) * shellFade;
                     if (s.UnifiedFrame) s.Indirect = (s.Profile.LinearSkyProbe ? s.Indirect : s.Indirect.gamma) * gain;
                     else s.Indirect *= Mathf.Min(10000f, scale);
                     s.Indirect *= Probe.Scale(Probe.Channel.SkyAmbient);
@@ -593,10 +601,10 @@ namespace Radiance
                     // Keep local cloud sheets (zl) matched to the camera's solar elevation
                     // across the 100 km shell boundary as well, so night clouds don't snap
                     // back to bright daytime white around 100-115 km.
-                    if (!s.ProxyAir && s.UnifiedFrame && s.Profile.HasClouds)
+                    if (!s.ProxyAir && s.UnifiedFrame && s.Profile.HasClouds && s.CloudWeight > 0.001f)
                     {
                         if (_clouds == null) _clouds = new CloudLighting(Logger);
-                        _clouds.Apply(_binding, s.CloudMu);
+                        _clouds.Apply(_binding, s.CloudMu, s.CloudWeight);
                     }
                     if (s.InsideAir)
                     {
@@ -605,11 +613,9 @@ namespace Radiance
                         BeforeAlpha(s, _mid);
                         SetRays(_far, units, 1, s.AirData, s.GlobeOffsetKm / s.Profile.ShellKm, true);
                         if (!s.UnifiedFrame) ApplyLocalAirLight(s);
-                        else
-                        {
-                            if (s.SharedLighting > 0f) ApplyLocalAirLight(s, s.SharedLighting);
-                            if (s.UseGroundLight) ApplyFarGroundLight(s);
-                        }
+                        else if (s.SharedLighting > 0f)
+                            ApplyLocalAirLight(s, s.SharedLighting, s.UseGroundLight ? s.GroundFilter : (Color?)null);
+                        else if (s.UseGroundLight) ApplyFarGroundLight(s);
                     }
                     else if (!s.ProxyAir && s.UnifiedFrame && s.UseGroundLight)
                     {
@@ -678,7 +684,7 @@ namespace Radiance
             s.FarGroundLight = true;
         }
 
-        private void ApplyLocalAirLight(AirState s, float blend = 1f)
+        private void ApplyLocalAirLight(AirState s, float blend = 1f, Color? filterOverride = null)
         {
             // The first headset draw can arrive after LateUpdate handed Legacy
             // terrain back to the stock skybox. Acquire only for a confirmed
@@ -719,6 +725,8 @@ namespace Radiance
                     _originalStar = _filteredStar.color;
                 }
                 Color star = _norenStar.ApplyStarTint(_originalStar);
+                Color filter = filterOverride ?? s.SunFilter;
+                if (filterOverride.HasValue) s.FarGroundLight = true;
                 if (_replacingSun && s.UnifiedFrame && _directWithoutLocalShadow.HasValue)
                 {
                     if (!_beforeDiskLight.HasValue) _beforeDiskLight = _filteredStar.intensity;
@@ -728,7 +736,7 @@ namespace Radiance
                     float i0 = _beforeDiskLight.Value;
                     float i1 = _directWithoutLocalShadow.Value;
                     Color farRgb = new Color(star.r * i0, star.g * i0, star.b * i0, star.a);
-                    Color locRgb = new Color(star.r * s.SunFilter.r * i1, star.g * s.SunFilter.g * i1, star.b * s.SunFilter.b * i1, star.a);
+                    Color locRgb = new Color(star.r * filter.r * i1, star.g * filter.g * i1, star.b * filter.b * i1, star.a);
                     Color mixed = Color.Lerp(farRgb, locRgb, blend);
                     float peak = Mathf.Max(mixed.r, Mathf.Max(mixed.g, mixed.b));
                     _filteredStar.intensity = peak;
@@ -738,11 +746,16 @@ namespace Radiance
                 }
                 else
                 {
-                    _filteredStar.color = Color.Lerp(star, new Color(
-                        star.r * s.SunFilter.r,
-                        star.g * s.SunFilter.g,
-                        star.b * s.SunFilter.b,
-                        star.a), blend);
+                    if (!_beforeDiskLight.HasValue) _beforeDiskLight = _filteredStar.intensity;
+                    float i0 = _beforeDiskLight.Value;
+                    Color farRgb = new Color(star.r * i0, star.g * i0, star.b * i0, star.a);
+                    Color locRgb = new Color(star.r * filter.r * i0, star.g * filter.g * i0, star.b * filter.b * i0, star.a);
+                    Color mixed = Color.Lerp(farRgb, locRgb, blend);
+                    float peak = Mathf.Max(mixed.r, Mathf.Max(mixed.g, mixed.b));
+                    _filteredStar.intensity = peak;
+                    _filteredStar.color = peak > 1e-6f
+                        ? new Color(mixed.r / peak, mixed.g / peak, mixed.b / peak, star.a)
+                        : new Color(0f, 0f, 0f, star.a);
                 }
             }
         }

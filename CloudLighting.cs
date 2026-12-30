@@ -53,10 +53,10 @@ namespace Radiance
             return _resolved;
         }
 
-        public void Apply(GameBinding g, float mu)
+        public void Apply(GameBinding g, float mu, float weight = 1f)
         {
             if (_saved.Count > 0) Restore();
-            if (!Resolve(g)) return;
+            if (weight <= 0.001f || !Resolve(g)) return;
 
             // Above ~11.5 deg solar elevation keep stock daylight tint verbatim.
             if (mu >= 0.20f) return;
@@ -81,7 +81,7 @@ namespace Radiance
             float day = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.10f, 0.20f, mu));
             // Keep deep-night clouds dim and slightly cool (never warm sunlit cream).
             Color nightScale = new Color(0.035f, 0.045f, 0.065f, 1f);
-            Color tintScale = Color.Lerp(nightScale, Color.white, day);
+            Color tintScale = Color.Lerp(Color.white, Color.Lerp(nightScale, Color.white, day), Mathf.Clamp01(weight));
 
             DimArray(_fL1.GetValue(_controller) as GameObject[], tintScale);
             DimArray(_fL2.GetValue(_controller) as GameObject[], tintScale);
