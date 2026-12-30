@@ -62,6 +62,14 @@ On Ashir, the crater rim meets black sky even in daylight. N31 and Telios are bo
 | :---: | :---: |
 | [![A golden haze along Ashir's horizon below N31 and Telios](docs/comparisons/ashir-stock.jpg)](docs/comparisons/ashir-stock.jpg) | [![Grey craters against black sky with N31 and Telios above the shuttle](docs/comparisons/ashir-radiance.jpg)](docs/comparisons/ashir-radiance.jpg) |
 
+### Night side of N31
+
+In darkness, N31's upper atmosphere shows faint stratified airglow while planetshine from N31 lights the shadowed face of Ashir's crescent.
+
+| Orbital airglow | Ashir over N31 |
+| :---: | :---: |
+| [![Stratified airglow along N31's night limb beneath the Milky Way](docs/images/n31-airglow.jpg)](docs/images/n31-airglow.jpg) | [![A shuttle over dark canyons with Ashir's N31-lit crescent below the Milky Way](docs/images/n31-night-crescent.jpg)](docs/images/n31-night-crescent.jpg) |
+
 ## Changes from the base game
 
 The defaults below apply to a fresh install. The stock values come from Steam build `25295661`.
