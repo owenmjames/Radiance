@@ -225,6 +225,17 @@ Not a blocker for the upcoming release. Today's white balance applies a fixed `C
 
 **Done when** white balance drifts naturally as lighting changes (matching how human eyes re-adapt across daylight, twilight, shadow and space), never snaps on camera switches or body transitions, and stays consistent between desktop and VR.
 
+## 11. Unified twilight lighting & terrain self-shadowing (post-1.0.0)
+
+Today's twilight accuracy relies on a stack of pragmatic workarounds around Unity's stock Gamma shaders (`SolidPlanetGamma` / `SolidPlanetGamma_III`, unlit cloud sheets, shared `Layer 0` across ship/terrain/clouds/outposts, and split `Far`/`Mid` camera light filters). Moving beyond those workarounds requires evaluating a deeper lighting architecture:
+
+- [ ] **Per-pixel atmospheric transmittance & spherical-horizon eclipse on terrain and clouds:** Instead of filtering a single Unity directional light per camera (`Far` vs. `Mid`), evaluate Noren disk occlusion and `N31.bin`/`Telios.bin` transmittance per fragment from each point's actual world altitude and position. A valley at 0 km, ridge at 4 km, cloud deck at 8 km, and spacecraft at 55 km each receive exact simultaneous sunlight with no camera-split seam.
+- [ ] **Terrain self-shadowing (horizon-angle LUT or ray-marched heightmap):** The current exact spherical-horizon cutoff prevents below-horizon leaks on a smooth sphere, but misses mountains and crater rims casting long sunset shadows across adjacent valleys. Precompute or stream local DEM horizon-elevation maps (or march a coarse heightmap pyramid) for N31, Telios and Ashir so ridges shade valleys and outposts realistically at low sun angles.
+- [ ] **Evaluate a unified terrain & cloud shader replacement (custom linear pass):** Replacing `SolidPlanetGamma` / `SolidPlanetGamma_III` and stock cloud tinting with a single linear PBR/atmospheric shader driven directly by Radiance uniforms would eliminate `_LocalStarAmbientIntensity` / `globeShine()` / `CloudLighting` workarounds, allow proper multi-light shadow/planetshine integration, and keep day/twilight/night continuous across all altitudes and both VR eyes.
+- [ ] **Long-range directional shadows / terrain-to-ship shadow coupling:** Extend directional shadow cascades (paired with section 4) or pair a coarse terrain shadow map with close ship cascades so spacecraft flying through mountain shadow actually darken in unison with the terrain underneath.
+
+**Done when** terrain peaks, valleys, cloud layers, outposts, and spacecraft agree continuously across every twilight elevation and altitude without camera-stack light swapping or spherical-horizon approximations.
+
 ## Update resilience & repackaging
 
 Keep Radiance decoupled from obfuscated game symbols so minor *Flight of Nova* patches only require a rebuild and smoke test.
