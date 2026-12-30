@@ -163,7 +163,7 @@ Use the packaged ZIP from [Radiance releases](https://github.com/owenmjames/Radi
 
 ### Linux (Proton)
 
-Follow the steps above, then set your Steam launch option to:
+Follow the steps above, then in Steam switch the game to Proton (**Properties → Compatibility → Force the use of a specific Steam Play compatibility tool**) and set the launch option to:
 
 ```text
 WINEDLLOVERRIDES="winhttp.dll=n,b" %command%
