@@ -16,6 +16,8 @@ namespace Radiance
         public readonly float BottomKm;
         public readonly float TopKm;
         public readonly float MieG;
+        public readonly float MieGGreen;
+        public readonly float MieGBlue;
         public readonly float ExtrapG;
         public readonly float ExtrapB;
         public readonly float AirglowScale;
@@ -34,7 +36,8 @@ namespace Radiance
             string code, string displayName, string lutFile, string skyFile,
             float bottomKm, float topKm, float mieG, float extrapG, float extrapB,
             float airglowScale, float nightScatterScale, bool hasClouds, bool linearSkyProbe,
-            float skyFillScale, float orbitFadeKm, float legacyMinKm, float globeMaxOffsetKm)
+            float skyFillScale, float orbitFadeKm, float legacyMinKm, float globeMaxOffsetKm,
+            float mieGGreen = 0f, float mieGBlue = 0f)
         {
             Code = code;
             DisplayName = displayName;
@@ -43,6 +46,8 @@ namespace Radiance
             BottomKm = bottomKm;
             TopKm = topKm;
             MieG = mieG;
+            MieGGreen = mieGGreen;
+            MieGBlue = mieGBlue;
             ExtrapG = extrapG;
             ExtrapB = extrapB;
             AirglowScale = airglowScale;
@@ -60,7 +65,7 @@ namespace Radiance
         {
             BottomKm, TopKm, ShellKm, H2,
             MieG, ExtrapG, ExtrapB, AirglowScale,
-            NightScatterScale, StellarDisk.BakedAngularRadius, 0f, 0f
+            NightScatterScale, StellarDisk.BakedAngularRadius, MieGGreen, MieGBlue
         };
 
         public static readonly AtmosphereProfile N31 = new AtmosphereProfile(
@@ -84,7 +89,9 @@ namespace Radiance
 
         // Telios thin CO2/dust atmosphere matching TeliosAtmoFix rebalance:
         //   rho0 = 0.01993 kg/m^3, H = 8.0 km, zero ozone, dust tau_550 = 0.045,
-        //   H_dust = 6.0 km, g = 0.70, under M3.2V 3350 K NOREN_STAR.
+        //   H_dust = 6.0 km, spectral Mie asymmetry g = (0.68 R, 0.73 G, 0.83 B)
+        //   for ~1.5 um Martian-style mineral dust (pale blue near-solar sunset halo),
+        //   under M3.2V 3350 K NOREN_STAR.
         //   Airglow disabled (thin CO2 world); night scatter scaled by density (~1/40).
         //   LinearSkyProbe=true avoids .gamma inflation in SphericalHarmonicsL2.
         //   SkyFillScale=0 avoids a visible 1500 m Mid/Far seam because Camera Mid
@@ -96,7 +103,7 @@ namespace Radiance
             skyFile: "TeliosSky.bin",
             bottomKm: 2703.1f,
             topKm: 2803.1f,
-            mieG: 0.70f,
+            mieG: 0.68f,
             extrapG: 0.437202f,
             extrapB: 0.176788f,
             airglowScale: 0f,
@@ -106,7 +113,9 @@ namespace Radiance
             skyFillScale: 0f,
             orbitFadeKm: 150f,
             legacyMinKm: 110f,
-            globeMaxOffsetKm: 10f);
+            globeMaxOffsetKm: 10f,
+            mieGGreen: 0.73f,
+            mieGBlue: 0.83f);
 
         public static readonly AtmosphereProfile[] All = { N31, Telios };
 

@@ -170,7 +170,7 @@ float3 globeShine(float3 rgb, float3 n, float mu) {
 cbuffer BodyAtmo : register(b2) {
     float4 atmoGeom;  // x=bottomKm, y=topKm, z=shellKm (top-bottom), w=H2=(top^2-bottom^2)
     float4 atmoOpt;   // x=mieG, y=extrapG, z=extrapB, w=airglowScale
-    float4 atmoNight; // x=nightScatterScale, y=baked angular radius of Noren (rad)
+    float4 atmoNight; // x=nightScatterScale, y=baked angular radius of Noren (rad), z=mieG_G, w=mieG_B
 };
 Texture2D<float4> transmission : register(t2);
 Texture3D<float4> scattering : register(t3);
@@ -369,9 +369,10 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         tr=path.rgb;
         dustTau=path.a;
     }
-    float g=atmoOpt.x;
+    float3 g3=atmoNight.z>0 ? float3(atmoOpt.x,atmoNight.z,atmoNight.w) : atmoOpt.xxx;
+    float gFloor=atmoNight.z>0 ? 0.005 : 0.04;
     float phase=0.0596831037*(1+nu*nu);
-    float miePhase=phase*2*(1-g*g)/((2+g*g)*pow(max(1+g*g-2*g*nu,.04),1.5));
+    float3 miePhase=phase*2*(1-g3*g3)/((2+g3*g3)*pow(max(1+g3*g3-2*g3*nu,gFloor),1.5));
     if (unified) {
         // The game multiplies Gamma materials by the exposed light.
         // Factor that out, composite in linear relative radiance, then
