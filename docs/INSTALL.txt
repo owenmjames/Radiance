@@ -1,63 +1,31 @@
-Radiance 0.52.12-rc1 for Flight of Nova
-Windows x64 desktop test
+Radiance 1.1.0 for Flight of Nova
+=================================
 
-This candidate includes the same runtime files as the tested 0.52.12 build.
-The BepInEx log displays 0.52.12 without the candidate suffix.
-
-Before launching
-----------------
-Use the 64-bit Windows game with Direct3D 11 and BepInEx 5 x64 for Mono.
-The reference build used Flight of Nova 150.0.75 and BepInEx 5.4.23.5.
-BepInEx is a separate prerequisite. No VR mod or developer tools are needed.
-
-Radiance changes the orbital periods of planets around Noren, the flight
-model on Telios and the orbit of MEREEK station. See Guide/README.md for
-the switches to restore stock behaviour. Use a spare flight for testing.
-
-Install or upgrade
-------------------
-1. Exit Flight of Nova. In Steam, choose Manage > Browse local files.
-2. If upgrading, move both the old Radiance.dll and RadianceBloom folder
-   out of BepInEx/plugins. Keep them together as a backup.
-3. To test fresh defaults, move BepInEx/config/owen.floo.radiance.cfg
-   out of the game folder too. Keep this file to test an upgrade later.
-4. Move these older plugins out of BepInEx/plugins if present.
-   TeliosAtmoFix.dll, AshirAtmoRemoval.dll, DynamicSky.dll, BlackSky.dll
-5. Extract the ZIP. Copy only its BepInEx folder next to FlightOfNova.exe.
-   Merge with the existing BepInEx folder. Check the final paths below.
-
-   BepInEx/plugins/Radiance.dll
-   BepInEx/plugins/RadianceBloom/RadianceBloom.dll
-   BepInEx/plugins/RadianceBloom/N31.bin
-   BepInEx/plugins/RadianceBloom/N31Sky.bin
-   BepInEx/plugins/RadianceBloom/N31Mie.bin
-   BepInEx/plugins/RadianceBloom/Telios.bin
-   BepInEx/plugins/RadianceBloom/TeliosSky.bin
-   BepInEx/plugins/RadianceBloom/TeliosMie.bin
-   BepInEx/plugins/RadianceBloom/Bruneton-LICENSE.txt
-
-Windows checks
---------------
-- Start the game. BepInEx/LogOutput.log should contain both
-  "Loading [Radiance 0.52.12]" and "Loaded 80 outposts".
-- Check F8 in flight. New defaults include ChromaticAdaptation = 0.75,
-  MaxGain = 1 and EVBias = 0. F1 and F2 change saved exposure compensation.
-- Switch between cockpit and external views. Check daylight metering,
-  HUD text, orbit lines and the flare as it passes behind a wing.
-- Fly past an N31 station at dusk. Check for a jump in hull brightness
-  at the terminator. Compare the night terrain, stars and outpost lights.
-- Check Ashir's night limb, Telios descent and MEREEK at 150 km.
-- Exit and relaunch to confirm settings persist. To test upgrading, exit
-  and copy back the old config while keeping a separate backup.
-- If an issue appears, save BepInEx/LogOutput.log before the next launch.
-  Include your GPU, config, camera, body, altitude and an F8 screenshot.
-
-Native Windows validation is pending. The full shader test still reports
-atmosphere colour and brightness failures and a short-path haze discrepancy.
-See Guide/docs/release-audit.md for the limits of the current checks.
-
-Removal
+Windows
 -------
-Close the game. Remove the new Radiance.dll and RadianceBloom folder.
-Optionally remove the generated config. For rollback, restore the previous
-DLL, companion folder and config together.
+1. Download the latest win_x64 release of BepInEx 5 from:
+   https://github.com/bepinex/bepinex
+   (Latest verified version: 5.4.23.6.)
+2. Extract all contents of the BepInEx zip archive into your Flight of Nova
+   game directory (next to FlightOfNova.exe).
+3. Move the BepInEx folder from this Radiance archive into your game
+   directory as well, merging with the BepInEx folder you just extracted.
+4. Launch the game normally.
+
+Linux (Proton)
+--------------
+Follow the steps above, then in Steam switch the game to Proton
+(Properties > Compatibility > Force the use of a specific Steam Play
+compatibility tool) and set the launch option to:
+
+  WINEDLLOVERRIDES="winhttp.dll=n,b" %command%
+
+Proton-GE latest is verified to work; YMMV with other Proton versions.
+
+Notes
+-----
+- Remove any standalone TeliosAtmoFix.dll, AshirAtmoRemoval.dll,
+  DynamicSky.dll, or BlackSky.dll from BepInEx/plugins first.
+- Keep Radiance.dll and all nine files inside RadianceBloom/ (including
+  SolidPlanet.bundle) together.
+- See Guide/README.md for controls, features, and config options.

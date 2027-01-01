@@ -11,8 +11,8 @@ def read(path):
     raw = path.read_bytes()
     return json.JSONDecoder().raw_decode(raw[raw.index(b'{'):].decode('utf8','replace'))[0]
 
-career = {(v['planet'],v['outpostIndex']):v['polarCoords'] for v in
-          read(root/'OutpostCoordsLocationsDat_0.pso')['outpostCoords']}
+career_entries = read(root/'OutpostCoordsLocationsDat_0.pso')['outpostCoords']
+career = {(v['planet'],v['outpostIndex']):v['polarCoords'] for v in career_entries}
 worlds = []
 for name,body,file,radius,start in [('N31',0,330,6300,'BRUME LARSEN'),('Telios',4,346,2703.1,'KAPELOOS'),('Ashir',5,399,1800,'DORF ALPHA')]:
     maps = []
@@ -36,15 +36,28 @@ for name,body,file,radius,start in [('N31',0,330,6300,'BRUME LARSEN'),('Telios',
     print(name,len(maps),len(seen))
     worlds.append(dict(name=name,r=radius,maps=maps))
 if out.suffix=='.dat':
-    # Local build resource. Never ship synthetic offsets in the live renderer.
+    # Local build resource. Emit every valid career outpost coordinate per body,
+    # not only those listed on named surface maps.
     import struct
+    counts = {}
     with out.open('wb') as stream:
-        for world,code in zip(worlds,(b'N31',b'TOS',b'ASH'),strict=True):
-            for region in world['maps']:
-                for idx,_,_,_,point in region['sites']:
-                    if not point or not (-180<=point['y']<=180 and -90<=point['z']<=90):
-                        raise ValueError(f"Invalid coordinates for {code} outpost {idx}")
-                    stream.write(struct.pack('<3sfff',code,point['x'],point['y'],point['z']))
+        for (name,body,_,radius,_),code in zip(
+                (('N31',0,330,6300,'BRUME LARSEN'),('Telios',4,346,2703.1,'KAPELOOS'),('Ashir',5,399,1800,'DORF ALPHA')),
+                (b'N31',b'TOS',b'ASH'),strict=True):
+            emitted = set()
+            for v in sorted((e for e in career_entries if e['planet']==body), key=lambda e: e['outpostIndex']):
+                idx = v['outpostIndex']
+                point = v['polarCoords']
+                if idx in emitted or not point:
+                    continue
+                if point['x'] < 1000 or abs(point['x']/1000-radius)>50:
+                    continue
+                if not (-180<=point['y']<=180 and -90<=point['z']<=90):
+                    raise ValueError(f"Invalid coordinates for {code} outpost {idx}")
+                emitted.add(idx)
+                stream.write(struct.pack('<3sfff',code,point['x'],point['y'],point['z']))
+            counts[name] = len(emitted)
+    print('dat', counts, 'total', sum(counts.values()))
     sys.exit(0)
 
 template=Path(__file__).with_name('preview.html.in').read_text()

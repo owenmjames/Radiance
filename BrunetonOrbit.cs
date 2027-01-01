@@ -46,11 +46,11 @@ namespace Radiance
             public Shader LegacyShader;
             public MaterialPropertyBlock OldSky, FadeSky, OldOverride, DrawOverride;
             public readonly List<Renderer> HiddenForgeSky = new List<Renderer>(4);
-            public bool ChangedSky, HidSky, HidShell, HidGround;
+            public bool ChangedSky, HidSky, HidShell, HidGround, HidGlobe;
             public bool ProxyAir, EarlyFarAir, InsideAir, TerrainDepth, UnifiedFrame;
             public bool ConfirmedOrbit, Failed, MissingLogged, Queued;
             public bool UseGroundLight, FarGroundLight;
-            public float AirRadius, LastAirLog, GlobeOffsetKm;
+            public float AirRadius, LastAirLog, GlobeOffsetKm, GlobeOpacity;
             public Vector3 ToGlobe;
             public int AirFrame = -1;
             public Color Indirect, SunFilter, GroundFilter;
@@ -283,14 +283,20 @@ namespace Radiance
                 if (!(s.AirRadius > 0)) return false;
 
                 float meshRadiusM = s.AirRadius;
+                bool customFade = s.Owner && UsingCustomPlanetShader(s.Owner.sharedMaterial) && globeOpacity < 1f;
                 if (s.UnifiedFrame && continuous)
                 {
                     float flightRadius = _binding.Bodies[_checkedBody].radius;
                     if (!(flightRadius > 0) || !_binding.Planet) return false;
-                    s.AirRadius = Mathf.Lerp(flightRadius, meshRadiusM, globeOpacity);
+                    // Hold the optical bottom sphere at terrain radius while SolidPlanetFade
+                    // is still mostly transparent so oversized meshes don't float the limb.
+                    float radWeight = customFade
+                        ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.75f, 1f, globeOpacity))
+                        : globeOpacity;
+                    s.AirRadius = Mathf.Lerp(flightRadius, meshRadiusM, radWeight);
                     if (s.AirMesh && s.AirMesh.sharedMesh)
                         center = s.Owner.transform.TransformPoint(s.AirMesh.sharedMesh.bounds.center);
-                    center = Vector3.Lerp(_binding.Planet.transform.position, center, globeOpacity);
+                    center = Vector3.Lerp(_binding.Planet.transform.position, center, radWeight);
                 }
                 if (!distant && _liveHeight >= 0) LiveAltitude(center, s.AirRadius);
                 Vector3 rel = _far.transform.position - center;
@@ -304,7 +310,8 @@ namespace Radiance
 
                 s.GlobeOffsetKm = !s.UnifiedFrame && continuous && s.AirMesh && _binding.Altitude < 45000f
                     ? Mathf.Clamp((_binding.Altitude - height) * units, 0, profile.GlobeMaxOffsetKm) : 0f;
-                if (s.UnifiedFrame && continuous && s.Owner && s.Owner.enabled && s.Owner.gameObject.activeInHierarchy && !s.Owner.forceRenderingOff)
+                s.GlobeOpacity = globeOpacity;
+                if (!customFade && s.UnifiedFrame && continuous && globeOpacity > 0f && s.Owner && s.Owner.enabled && s.Owner.gameObject.activeInHierarchy && !s.Owner.forceRenderingOff)
                     s.GlobeOffsetKm = Mathf.Max(0, (meshRadiusM - s.AirRadius) * units);
                 if (!(star.sqrMagnitude > .9f)) return false;
                 if (s.UnifiedFrame && continuous && height < 3f)
@@ -607,7 +614,10 @@ namespace Radiance
                     // (e.g. N31 viewed from Telios/Ashir). DesktopHdr owns local globes, and
                     // Opposition.cs owns TeliosDisk's MaterialPropertyBlock on Far.
                     if (s.Owner && s.ProxyAir && s.Profile != AtmosphereProfile.Telios)
+                    {
+                        ApplyPlanetShader(s.Owner, false);
                         ApplyGlobeOverrides(s);
+                    }
                     if (!s.ProxyAir && _continuousAir.Value)
                     {
                         _savedFog = RenderSettings.fog;
@@ -635,6 +645,13 @@ namespace Radiance
                     else if (!s.ProxyAir && s.UnifiedFrame && s.UseGroundLight)
                     {
                         ApplyFarGroundLight(s);
+                    }
+                    if (!s.ProxyAir && s.UnifiedFrame && s.GlobeOpacity <= 0f && s.Owner && !s.Owner.forceRenderingOff)
+                    {
+                        // An alpha-zero SolidPlanet_FullScale still has ZWrite On and
+                        // overwrites Camera Far's terrain depth at R+offset (25 km datum
+                        // on N31), erasing distant mountain silhouettes.
+                        s.HidGlobe = true; s.Owner.forceRenderingOff = true;
                     }
                     if (s.GroundSky && !s.GroundSky.forceRenderingOff)
                     {
@@ -833,9 +850,10 @@ namespace Radiance
             bool invalid = !(raw >= 0f && raw <= 1f);
             float opacity = float.IsNaN(raw) ? 1f : Mathf.Clamp01(raw);
             float specScale = s.Profile == AtmosphereProfile.Telios ? TeliosGlobeGlint : GlobeGlint;
-            bool suppressRim = m.HasProperty(RimFalloff);
+            bool customShader = UsingCustomPlanetShader(m);
+            bool suppressRim = !customShader && m.HasProperty(RimFalloff);
             bool dryGlobe = s.UnifiedFrame && specScale < 1f && m.HasProperty(GlobeSpecular);
-            bool suppressTwilight = s.UnifiedFrame && m.HasProperty(TwilightColor);
+            bool suppressTwilight = !customShader && s.UnifiedFrame && m.HasProperty(TwilightColor);
             if (!invalid && !suppressRim && !dryGlobe && !suppressTwilight) return;
             r.GetPropertyBlock(s.DrawOverride);
             if (dryGlobe)
@@ -869,6 +887,8 @@ namespace Radiance
                 if (entry.material) entry.material.renderQueue = entry.queue;
             }
             s.EarlyMaterials.Clear();
+            if (s.HidGlobe && s.Owner) s.Owner.forceRenderingOff = false;
+            s.HidGlobe = false;
             if (s.HidGround && s.GroundSky) s.GroundSky.forceRenderingOff = false;
             s.HidGround = false;
             for (int i = 0; i < s.HiddenForgeSky.Count; i++)

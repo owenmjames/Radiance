@@ -184,6 +184,11 @@ namespace Radiance
                             throw new ArgumentException("bounce all/off/N31/ASH/TOS");
                         _shineSource=arg; break;
                     case "shine": _liveShine=Number(arg,0,1)>.5f; break;
+                    case "planetshader":
+                        _usePlanetShader=Number(arg,0,1)>.5f;
+                        if(!_usePlanetShader) RestorePlanetShaders();
+                        Reply($"OK planetshader={(_usePlanetShader?1:0)} loaded={(_planetOpaque && _planetFade)} swaps={_stockPlanetShaders.Count}");
+                        return;
                     case "airrush": _liveRemoveAirRush=Number(arg,0,1)<.5f; break;
                     case "surfinfo": {
                         var parts=new System.Collections.Generic.List<string>();

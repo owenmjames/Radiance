@@ -95,7 +95,9 @@ namespace Radiance
                 case "SpaceUnity/PlanetAtmosphere": return "additive-shell";
                 case "PlanetaryTerrain/Atmosphere": return "terrain-haze";
                 case "ProceduralPlanets/SolidPlanetGamma":
-                case "ProceduralPlanets/SolidPlanetGamma_III": return "solid";
+                case "ProceduralPlanets/SolidPlanetGamma_III":
+                case CustomPlanetOpaqueName:
+                case CustomPlanetFadeName: return "solid";
                 case "Shader Forge/Cloud_alpha_blend_lod":
                 case "Shader Forge/Cloud_alpha_blend_lod_pole_uvs":
                 case "Custom/CloudShader": return "clouds";

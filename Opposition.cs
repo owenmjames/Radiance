@@ -92,8 +92,13 @@ namespace Radiance
                     oldQueue=mat.renderQueue;
                     mat.renderQueue=2445;
                 }
+                bool customShader = plugin.ApplyPlanetShader(body, alpha > 0f && alpha < 1f);
                 bool hasSpec=mat.HasProperty(GlobeSpecular);
-                bool stripTwilight=lunar && mat.HasProperty(TwilightColor);
+                bool stripTwilight=!customShader && lunar && mat.HasProperty(TwilightColor);
+                bool stripRim=!customShader && lunar && mat.HasProperty(RimFalloff);
+                float oldRim=stripRim
+                    ? (saved.HasFloat(RimFalloff)?saved.GetFloat(RimFalloff):mat.GetFloat(RimFalloff)) : 0f;
+                float newRim=stripRim ? Mathf.Min(Mathf.Max(oldRim,1f)/0.001f,1e6f) : 0f;
                 float currentAmbient=hasAmbient
                     ? (saved.HasFloat(SurfaceAmbient)?saved.GetFloat(SurfaceAmbient):mat.GetFloat(SurfaceAmbient)) : 0;
                 if(twoPass) {
@@ -107,6 +112,7 @@ namespace Radiance
                         probeBlock.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
                     }
                     if(stripTwilight) probeBlock.SetColor(TwilightColor,Color.black);
+                    if(stripRim) probeBlock.SetFloat(RimFalloff,newRim);
                     probeBlock.SetFloat(SurfaceAmbient,MoonProbeAmbient);
                 }
                 lastTwoPass=twoPass;
@@ -115,7 +121,7 @@ namespace Radiance
                 probeMesh=twoPass ? filter.sharedMesh : null;
                 probeImage=twoPass ? plugin._moonTarget.albedo : null;
                 if(twoPass) { probeQueue=mat.renderQueue; probePasses=mat.passCount; }
-                if(!hasSpec && !stripTwilight && !invalidAlpha && !twoPass) return;
+                if(!hasSpec && !stripTwilight && !stripRim && !invalidAlpha && !twoPass) return;
                 body.GetPropertyBlock(draw);
                 if(invalidAlpha) {
                     draw.SetFloat(SurfaceAlpha,alpha);
@@ -130,6 +136,7 @@ namespace Radiance
                     draw.SetColor(GlobeSpecular,new Color(spec.r*scale,spec.g*scale,spec.b*scale,spec.a));
                 }
                 if(stripTwilight) draw.SetColor(TwilightColor,Color.black);
+                if(stripRim) draw.SetFloat(RimFalloff,newRim);
                 if(twoPass) draw.SetFloat(SurfaceAmbient,0f);
                 owner=body;
                 body.SetPropertyBlock(draw);

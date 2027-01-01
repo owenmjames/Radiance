@@ -99,6 +99,7 @@ namespace Radiance
             }
 
             _gradeLive = _meterWanted = _bloomWanted = _tonemapWanted = false;
+            RestorePlanetShaders();
             _clouds?.Restore();
             RestoreExternalHud();
             RestoreAirRush();

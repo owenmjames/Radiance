@@ -329,9 +329,10 @@ float4 atmosphere(Varying v, out float z, bool unified) {
                 float shell=1-smoothstep(1.0,3.5,abs(above-offset));
                 float shellWeight=shell*smoothstep(0,1,offset);
                 limit=lerp(limit,segment,shellWeight);
-                // Clear hasDepth when the hit belongs purely to the dummy
-                // outer globe shell so the horizon gap-fill matches clear sky.
-                if (shellWeight>=.999) hasDepth=false;
+                // Clear hasDepth only when the hit belongs purely to the dummy
+                // outer globe shell and nothing drew behind it, so horizon
+                // gap-fill fills clear sky without erasing terrain at >=25 km.
+                if (shellWeight>=.999 && max(base.r,max(base.g,base.b))<=0) hasDepth=false;
             }
             clipped=limit<segment;
             distance=min(segment,limit);
@@ -450,13 +451,17 @@ float4 atmosphere(Varying v, out float z, bool unified) {
         }
         // On both worlds terrain can sit below the LUT reference sphere.
         // Far pixels with clear depth between the hills and that sphere
-        // need sky radiance even when the observer is at the 3 m floor.
+        // need sky radiance even at orbital cross-fade altitudes (e.g. Telios).
         // Extend the grazing sky sample only into this narrow gap. Keep
         // the original ground hit for disk occultation and Mie limiting.
-        [branch] if (ground && !hasDepth && mode>=1 && !mid && altitude<65) {
+        [branch] if (ground && !hasDepth && mode>=1 && !mid) {
             float tangent=-sqrt(max(0,(r-R)*(r+R)));
             float gap=(tangent-p)/r;
-            float fill=(1-smoothstep(.025,.05,gap))*(1-smoothstep(45,65,altitude));
+            float lowFill=(1-smoothstep(.025,.05,gap))*(1-smoothstep(45,65,altitude));
+            float missKm=R-sqrt(max(0,r*r-p*p));
+            float highFill=(1-smoothstep(1.5,5.0,missKm))*smoothstep(45,65,altitude);
+            float emptyBase=step(max(base.r,max(base.g,base.b)),0);
+            float fill=max(lowFill*emptyBase,highFill);
             [branch] if (fill>0) {
                 float4 horizon=inscatter(r,tangent,ms,nu,false);
                 float3 haze=max(0,horizon.rgb*phase+aerosols(horizon)*miePhase);

@@ -32,6 +32,10 @@
       <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.AssetBundleModule">
+      <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.AssetBundleModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <EmbeddedResource Include="$(IntermediateOutputPath)Outposts.dat" LogicalName="Radiance.Outposts" />
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(GameDir)/FlightOfNova_Data/Managed/UnityEngine.CoreModule.dll</HintPath>
@@ -61,6 +65,10 @@
 
   <Target Name="BuildOutposts" BeforeTargets="PrepareResources">
     <Exec Command="python3 &quot;$(ProjectDir)tools/outposts/build.py&quot; &quot;$(GameDir)/FlightOfNova_Data/StreamingAssets&quot; &quot;$(IntermediateOutputPath)Outposts.dat&quot;" />
+  </Target>
+
+  <Target Name="BuildPlanetShader" BeforeTargets="CopyFilesToOutputDirectory">
+    <Exec Command="python3 &quot;$(ProjectDir)tools/build_planet_shader.py&quot; -o &quot;$(OutDir)RadianceBloom/SolidPlanet.bundle&quot;" />
   </Target>
 
   <!-- Keep the live config honest: the plugin's settings change every build,

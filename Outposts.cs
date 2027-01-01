@@ -16,6 +16,8 @@ namespace Radiance
             public string code;
             public Renderer disk;
             public MeshFilter mesh;
+            public Renderer full;
+            public MeshFilter fullMesh;
         }
         private static readonly Vector3[] Ring = BuildRing();
         private static Vector3[] BuildRing()
@@ -76,7 +78,7 @@ namespace Radiance
             if (_stockPhoto) return;
             if(cam!=_far || _planetLighting==null || !_armed || !_enabled.Value || _pointFailed) return;
             _submittedLights=0;
-            if(OutpostGain<=0 || _sites.Count==0 || _model.StarDir.sqrMagnitude<.5f) return;
+            if(OutpostGain<=0 || _renderScale<=0f || _sites.Count==0 || _model.StarDir.sqrMagnitude<.5f) return;
             try {
                 EnsurePointMaterial();
                 if(!_pointMaterial.SetPass(0)) throw new Exception("Point pass unavailable");
@@ -138,6 +140,32 @@ namespace Radiance
             float pixels=focal*radius/Mathf.Max(radius,offset.magnitude);
             float gain=OutpostGain*Mathf.InverseLerp(8,60,pixels);
             if(gain<=0)return;
+            // Scale additive lights by the active camera exposure so base lights
+            // track F1/F2 and auto-exposure alongside terrain and stars.
+            float exposure=Mathf.Max(0f,_renderScale);
+            float drawRadius=0f;
+            float depthBias=80f;
+            if(remote) {
+                drawRadius=radius;
+                depthBias=radius*.003f;
+            } else {
+                // SolidPlanet_FullScale sits 8-11 km above datum on all three worlds
+                // and hardcodes ZWrite On, depth-culling local outposts biased by 80 m.
+                var full=_planetLighting.FullScaleSurface;
+                if(full && full.enabled && full.gameObject.activeInHierarchy && !full.forceRenderingOff && !IsPlanetFading(full)) {
+                    MeshFilter fmf;
+                    if(_outpostCache[id].full==full && _outpostCache[id].fullMesh) fmf=_outpostCache[id].fullMesh;
+                    else {
+                        fmf=full.GetComponent<MeshFilter>();
+                        _outpostCache[id].full=full;
+                        _outpostCache[id].fullMesh=fmf;
+                    }
+                    if(fmf && fmf.sharedMesh) {
+                        drawRadius=Mathf.Abs(fmf.sharedMesh.bounds.extents.x*full.transform.lossyScale.x);
+                        depthBias=Mathf.Max(80f,radius*.0003f);
+                    }
+                }
+            }
             float air=code=="N31"?.14f:code=="TOS"?.044f:0;
             float column=air*(1-Mathf.Exp(-Mathf.Max(0,altitude)/7));
             // A remote disk also passes through the observer's air column.
@@ -159,7 +187,7 @@ namespace Radiance
                 Vector3 n=rotation*site.normal;
                 float night=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.01745f,-.15643f,Vector3.Dot(n,starDir)));
                 if(night<=0)continue;
-                Vector3 delta=offset+n*(remote?radius:site.radius);
+                Vector3 delta=offset+n*(remote?radius:(drawRadius>site.radius?drawRadius:site.radius));
                 float km=delta.magnitude*.001f;
                 if(km<=3)continue;
                 float mu=-Vector3.Dot(n,delta)/(km*1000);
@@ -173,11 +201,11 @@ namespace Radiance
                 if(energy<.001f)continue;
                 Vector3 p=view.MultiplyVector(delta*scale);
                 // Small depth bias toward the eye, preserving screen position.
-                p*=1-Mathf.Min(.008f,(remote?radius*.003f:80)/(km*1000));
+                p*=1-Mathf.Min(.008f,depthBias/(km*1000));
                 if(-p.z<=near || -p.z>=far)continue;
                 Vector4 clip=projection*new Vector4(p.x,p.y,p.z,1f);
                 if(clip.w<=0f || Mathf.Abs(clip.x)>clip.w || Mathf.Abs(clip.y)>clip.w)continue;
-                Point(p,-p.z/focal,energy);
+                Point(p,-p.z/focal,energy*exposure);
                 _submittedLights++;
             }
         }

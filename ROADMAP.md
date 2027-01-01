@@ -4,9 +4,9 @@ Preserve N31’s desert colors, low-altitude dust, blue orbital limb and moon oc
 
 ## Current focus · desktop release preparation
 
-The release build is [1.0.0](README.md#installation). Keep the desktop package independent of OpenXR. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
+The release build is [1.1.0](README.md#installation). Keep the desktop package independent of OpenXR. The [OpenXR roadmap](https://github.com/owenmjames/FlightOfNovaVR/blob/main/ROADMAP.md) is paused.
 
-- [x] Build from a clean Git export with config sync disabled. Run the Python checks and round-trip the nine desktop files through a local ZIP.
+- [x] Build from a clean Git export with config sync disabled. Run the Python checks and round-trip the ten desktop files (including `RadianceBloom/SolidPlanet.bundle`) through a local ZIP.
 - [ ] Repeat the N31 twilight station approach in desktop and VR. Verify sky probe ownership, then isolate sky fill, reflected light and station lights.
 - [ ] Profile desktop frame times in stable orbit and during descent. Time the 10 s planet, 5 s atmosphere and 1 s air-rush searches separately. The periodic spikes were observed in VR and their cause is unconfirmed.
 - [x] Resolve the [native regression failures](docs/release-audit.md#regression-status). Fixed the transparent-globe `hasDepth` gap-fill bug (`k=57` / code `55`) and re-baselined stale G2V/pre-dust checks (`26, 37, 43, 44, 48, 57, 62, 63`) to the M3.2V 3350 K + mineral-dust bake; full `Shaders/test.exe` suite exits `0` under Wine + DXVK.
@@ -231,10 +231,39 @@ Today's twilight accuracy relies on a stack of pragmatic workarounds around Unit
 
 - [ ] **Per-pixel atmospheric transmittance & spherical-horizon eclipse on terrain and clouds:** Instead of filtering a single Unity directional light per camera (`Far` vs. `Mid`), evaluate Noren disk occlusion and `N31.bin`/`Telios.bin` transmittance per fragment from each point's actual world altitude and position. A valley at 0 km, ridge at 4 km, cloud deck at 8 km, and spacecraft at 55 km each receive exact simultaneous sunlight with no camera-split seam.
 - [ ] **Terrain self-shadowing (horizon-angle LUT or ray-marched heightmap):** The current exact spherical-horizon cutoff prevents below-horizon leaks on a smooth sphere, but misses mountains and crater rims casting long sunset shadows across adjacent valleys. Precompute or stream local DEM horizon-elevation maps (or march a coarse heightmap pyramid) for N31, Telios and Ashir so ridges shade valleys and outposts realistically at low sun angles.
-- [ ] **Evaluate a unified terrain & cloud shader replacement (custom linear pass):** Replacing `SolidPlanetGamma` / `SolidPlanetGamma_III` and stock cloud tinting with a single linear PBR/atmospheric shader driven directly by Radiance uniforms would eliminate `_LocalStarAmbientIntensity` / `globeShine()` / `CloudLighting` workarounds, allow proper multi-light shadow/planetshine integration, and keep day/twilight/night continuous across all altitudes and both VR eyes.
+- [x] **Custom `SolidPlanetGamma_III` replacement shader (shipped in 1.1.0):** `Shaders/SolidPlanet.hlsl` + `tools/build_planet_shader.py` emit `RadianceBloom/SolidPlanet.bundle` containing `Radiance/SolidPlanet` (`ZWrite On`) and `Radiance/SolidPlanetFade` (`ZWrite Off`). Removes the Fresnel limb glow on Ashir, the fake `_ColorTwilight` stripe, and unclamped back-side specular, and eliminates the 23 km / 80 km terrain depth pops on N31 and the thin-limb horizon gap on Telios.
+- [ ] **Evaluate a full linear PBR terrain & cloud shader replacement:** Extend beyond the planet globe shader to local terrain and cloud sheets to eliminate remaining `CloudLighting` / camera-split workarounds and integrate multi-light planetshine.
 - [ ] **Long-range directional shadows / terrain-to-ship shadow coupling:** Extend directional shadow cascades (paired with section 4) or pair a coarse terrain shadow map with close ship cascades so spacecraft flying through mountain shadow actually darken in unison with the terrain underneath.
 
 **Done when** terrain peaks, valleys, cloud layers, outposts, and spacecraft agree continuously across every twilight elevation and altitude without camera-stack light swapping or spherical-horizon approximations.
+
+## 12. Distant moon & planet proxy occlusion / render-queue ordering (post-1.0.0)
+
+Recorded from `Screencast From 2026-12-30 22-46-54.mp4` (`ALT 182,566 km`, `10,000×` Sidereal warp). Ashir rendered in front of N31 on both the top (far-side) and bottom (near-side) halves of its orbit, while Telios was occluded behind N31 at a stopped frame.
+
+Two root causes were identified:
+- **Mismatched stock proxy shells:** *Flight of Nova* places `localBodies[i]` proxy spheres at fixed synthetic shell distances (`6,000 km`, `12,000 km`, `13,000 km`, confirmed in `LogOutput.log` frames `108223`, `109142`, and `521859`) that do not match true `realPlanetLocations` distance order.
+- **Radiance queue conflict:** `Opposition.cs` moves `AshirDisk` and `TeliosDisk` down to `renderQueue = 2445`, while `BrunetonOrbit.cs` moves distant `N31` to `renderQueue = 2450`. Because `QueueBackgroundBodies` in `BrunetonOrbit.cs` skips any material with `renderQueue <= 2500`, Ashir and Telios are never re-ordered behind N31.
+
+*Interim workaround:* Sidereal `0.3.3` sorts active `localBodies[i]` proxies onto monotonic non-overlapping radial shells matching true observer distance every `LateUpdate` and warp tick. Consider moving this fix into Radiance for a future release so stock (non-Sidereal) players get correct occlusion too:
+
+- [ ] **Resolve `Opposition.cs` vs. `BrunetonOrbit.cs` queue conflict:** Coordinate `Opposition.cs` (`renderQueue = 2445`) with `BrunetonOrbit.cs` `QueueBackgroundBodies` (`<= 2500` skip guard) so distant moons behind N31's limb are reliably ordered behind N31 and its atmosphere.
+- [ ] **Enforce monotonic proxy shell distances (or true relative depth):** Sort active `localBodies[i]` proxy spheres by `realPlanetLocations` observer distance each `Camera Far` `OnPreCull` (preserving angular diameter `r/d`), ensuring correct Z-buffer occlusion across all bodies, orbits, and time-warp modes without needing Sidereal.
+- [ ] **Verify transits & occultations:** Check Ashir and Telios passing both in front of and behind N31 from `180,000 km` orbit (including during `10,000×` warp and normal flight), verifying clean silhouettes against N31's Bruneton atmosphere halo and opposition surge passes.
+
+**Done when** distant planets and moons always occlude in true 3D front-to-back order during both normal flight and paused/warped frames, with and without Sidereal installed.
+
+## 13. Radiometric match across `SolidPlanet_FullScale` → local terrain & `zl` clouds (post-1.0.0)
+
+Captured during a locked-exposure plunge into N31 (`gain = 0.009678` held throughout `LogOutput.log` lines `834–1423`):
+- `frame 243729` (`6,718 km`, `globeAlpha = 1.0`, `inside = False`): `Mid peak = 0.4922`, `shoulder = 0.4282`.
+- `frame 246567` (`101.4 km`, `globeAlpha = 0.2515`, `inside = True`): **`Mid peak = 1.9736` (`aboveWhite = 1,985`, ~4× jump!)**, `shoulder = 0.9785`, plus `Ambient baseline recaptured (drifted): skybox='Skybox2_10' intensity=2.000` (`line 1096`).
+- `frame 249541` (`8.9 km`, `globeAlpha = 0.0`): **`Mid peak = 3.7070`** → `frame 253086` (`7.2 km`): `Mid peak = 0.7461`.
+
+- [ ] **Match `SolidPlanet_FullScale` radiance to local terrain + `zl` clouds across `165 → 7 km`:** Audit `CloudLighting.cs`, `BrunetonOrbit.cs` (`insideAir` switch at `100 km`), and the `Ambient baseline recaptured` trigger so clouds and terrain don't flare 4–7× brighter at locked exposure during entry.
+- [ ] **Audit night-side glow level:** Verify `DistantNightSideScale` (`nightFactor`) + airglow + ambient fill on N31's night side at fixed orbital exposure.
+
+**Done when** descending from orbit through `165 → 100 → 7 km` at locked exposure shows smooth, continuous cloud and surface brightness with no 4× blow-out or ambient recapture pop.
 
 ## Update resilience & repackaging
 
@@ -247,7 +276,7 @@ Keep Radiance decoupled from obfuscated game symbols so minor *Flight of Nova* p
 
 1. Record the game build, commit and mod version. Build a clean checkout with `dotnet build -c Release -p:SkipConfigSync=true` against that game's managed assemblies and StreamingAssets. Rebuild native code and shader bytecode when their inputs change.
 2. Run `python3 -m unittest discover -s tests`, the numerical checks and D3D11 regressions. Verify the camera stack, grader hooks, terrain bindings and both atmospheric profiles after game updates.
-3. Stage only `Radiance.dll` and the eight [documented companion files](README.md#install) from `bin/Release/net472` under `BepInEx/plugins/`. Include the Bruneton license. Exclude PDBs, user settings, logs and other mods.
+3. Stage only `Radiance.dll` and the nine [documented companion files](README.md#installation) from `bin/Release/net472` under `BepInEx/plugins/`. Include `SolidPlanet.bundle` and the Bruneton license. Exclude PDBs, user settings, logs and other mods.
 4. Extract the ZIP into a clean staging directory, verify paths and bytes against the build, and test that extracted copy in game. Use `live.py` for matched N31, Ashir and Telios checks. Restore normal exposure and camera controls.
 5. Verify an upgrade and removal. Record the tested version, archive checksum, incompatibilities and remaining issues in the release notes.
 

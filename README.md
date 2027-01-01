@@ -130,9 +130,9 @@ Flight of Nova runs in real time, so interplanetary transfers are impractical in
 - **Glare and eclipses** respond to how much of Noren is visible. Mountains, ships and stations can block the glare, lens reflections and diffraction rays. Planets and moons cast eclipse shadows with soft edges.
 - **N31 and Telios** use the Bruneton shaders with separate scattering tables for sunlight, skylight and haze. N31's clouds change colour and brightness with the sun angle. The shaders account for Mie scattering by airborne particles, which creates the glow around the low sun.
 - **Ashir** has a black sky all the way to the surface. Radiance removes the ground fog and atmospheric halo without changing the physics.
-- **Planet surfaces** appear less glossy from orbit. Radiance removes the orange glow on the night sides of N31 and Ashir. When Noren is directly behind you, the full disks of Ashir and Telios appear brighter. This effect is stronger on Ashir.
+- **Planet surfaces** use custom `Radiance/SolidPlanet` and `Radiance/SolidPlanetFade` shaders (replacing `SolidPlanetGamma_III`) with `ZWrite Off` during orbital cross-fades, `N·L`-gated specular, no fake twilight band, and no Fresnel limb glow on Ashir. The atmosphere cross-fade keeps the horizon anchored to terrain radius on N31 and Telios. When Noren is directly behind you, the full disks of Ashir and Telios appear brighter. This effect is stronger on Ashir.
 - **Planetshine** lights spacecraft, stations and terrain with sunlight reflected by nearby worlds. The colour and strength depend on the world, its distance and how much of its sunlit side you can see.
-- **Night lighting** adds airglow around N31 and amber lights at 80 outposts. Distant planets and moons appear as points of light when their disks become too small to see. Radiance adjusts the brightness of the existing starfield.
+- **Night lighting** adds airglow around N31 and amber lights at 598 outposts (200 on N31, 200 on Telios, 198 on Ashir) that scale with camera exposure and clear active planet spheres. Distant planets and moons appear as points of light when their disks become too small to see. Radiance adjusts the brightness of the existing starfield.
 - **HDR rendering** adds automatic exposure, white balance, tone mapping and bloom. Radiance replaces the stock colour grading and draws the external HUD and orbit lines after these effects. Windows HDR can stay off.
 - **Flight effects** no longer include the radial streaks around the ship at high speed. Dust, exhaust and vapour trails remain visible.
 - **Cockpit VR** uses a separate view for each eye with shared exposure and white balance. Radiance applies the desktop lighting settings to the external preview. Switching between VTOL and cruise keeps the cockpit in view. **F5** opens the preview manually. Compatible VR builds can skip an unused desktop view.
@@ -178,6 +178,7 @@ BepInEx/
     Radiance.dll
     RadianceBloom/
       RadianceBloom.dll
+      SolidPlanet.bundle
       N31.bin
       N31Sky.bin
       N31Mie.bin

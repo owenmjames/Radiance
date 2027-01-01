@@ -102,7 +102,11 @@ namespace Radiance
                 var p = AtmosphereProfile.All[i];
                 if (p == localProfile) continue;
                 var proxyR = _planetLighting.DistantBody(p.Code);
-                if (Drawable(proxyR)) PrepareAir(p, proxyR, 1f, true);
+                if (Drawable(proxyR))
+                {
+                    ApplyPlanetShader(proxyR, false);
+                    PrepareAir(p, proxyR, 1f, true);
+                }
             }
             if (localProfile == null) return;
             // The game can retire the full globe long before gravity switches
@@ -128,12 +132,13 @@ namespace Radiance
             float raw = _oldSurface.HasFloat(SurfaceAlpha) ? _oldSurface.GetFloat(SurfaceAlpha) : m.GetFloat(SurfaceAlpha);
             bool invalid = !(raw >= 0f && raw <= 1f);
             float opacity = float.IsNaN(raw) ? 1f : Mathf.Clamp01(raw);
+            bool customShader = ApplyPlanetShader(r, !proxy && opacity > 0f && opacity < 1f);
             bool localQueued = PrepareAir(localProfile, r, opacity, proxy);
             if (proxy && !localQueued) return;
             float specScale = localProfile == AtmosphereProfile.Telios ? TeliosGlobeGlint : GlobeGlint;
-            bool suppressRim = localQueued && m.HasProperty(RimFalloff);
+            bool suppressRim = !customShader && localQueued && m.HasProperty(RimFalloff);
             bool dryGlobe = localQueued && _unifiedFrame && specScale < 1f && m.HasProperty(GlobeSpecular);
-            bool suppressTwilight = localQueued && _unifiedFrame && m.HasProperty(TwilightColor);
+            bool suppressTwilight = !customShader && localQueued && _unifiedFrame && m.HasProperty(TwilightColor);
             if (!invalid && !suppressRim && !dryGlobe && !suppressTwilight) return;
             r.GetPropertyBlock(_drawSurface);
             if (dryGlobe) {
